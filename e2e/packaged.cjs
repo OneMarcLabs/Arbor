@@ -12,9 +12,14 @@ const [executable, repo, shot] = process.argv.slice(2)
   await page.waitForSelector('.row')
   result.rows = await page.locator('.row').count()
   result.packaged = await app.evaluate(({ app }) => app.isPackaged)
-  result.backendPath = await app.evaluate(() => require('node:fs').existsSync(require('node:path').join(process.resourcesPath, 'backend', 'Arbor.Host.JsonRpc')))
-  result.pty = await app.evaluate(async () => {
-    const pty = require('node-pty')
+  // The main process may be an ES module, where `require` does not exist: build one.
+  result.backendPath = await app.evaluate(() => {
+    const { existsSync } = process.getBuiltinModule('node:fs')
+    const { join } = process.getBuiltinModule('node:path')
+    return ['Arbor.Host.JsonRpc', 'Arbor.Host.JsonRpc.exe'].some((name) => existsSync(join(process.resourcesPath, 'backend', name)))
+  })
+  result.pty = await app.evaluate(async ({ app }) => {
+    const pty = process.getBuiltinModule('node:module').createRequire(`${app.getAppPath()}/`)('node-pty')
     return await new Promise((resolve) => {
       const t = pty.spawn('/bin/sh', ['-c', 'echo pty-ok'], {})
       let out = ''

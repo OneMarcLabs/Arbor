@@ -76,4 +76,4 @@ jobs:
         # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's sandbox needs.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the suites
-        run: xvfb-run -a e2e/run-all.sh --build
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" e2e/run-all.sh --build
