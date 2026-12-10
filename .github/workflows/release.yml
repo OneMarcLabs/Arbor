@@ -2,12 +2,16 @@
 #   develop       ->  pre-release X.Y.(Z+1)-develop.<run> on the rolling "develop-channel" release
 #   tag vX.Y.Z    ->  release X.Y.Z, which becomes the latest release
 # ci/release-version.sh gives the version and rejects any other ref.
+# The packages are built on each system's own runner, as electron-builder recommends.
 name: Release
 
 on:
   push:
     branches: [develop]
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  # A manual run packages the chosen branch as a develop build and keeps the packages as
+  # artifacts of the run, without publishing anything.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,70 +29,132 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  publish:
-    name: Package and publish
-    needs: checks
+  version:
+    name: Version
     runs-on: ubuntu-latest
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      feed: ${{ steps.release.outputs.feed }}
+      publish: ${{ steps.release.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: backend/global.json
-
       - name: Version and update feed
         id: release
         run: |
           set -eu
+          publish=false
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             export RELEASE_TAG="$GITHUB_REF_NAME"
             feed="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/"
+            publish=true
           else
-            export RELEASE_BRANCH="$GITHUB_REF_NAME" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+            # Any other run is packaged as a develop build; only develop itself is published.
+            export RELEASE_BRANCH=develop BUILD_NUMBER="$GITHUB_RUN_NUMBER"
             feed="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$DEVELOP_RELEASE/"
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "develop" ]; then publish=true; fi
           fi
           version="$(sh ci/release-version.sh)"
-          echo "Packaging Arbor $version, updates from $feed"
+          echo "Packaging Arbor $version, updates from $feed, publish: $publish"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "feed=$feed" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
+  package:
+    name: Package (${{ matrix.name }})
+    needs: [checks, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 on purpose: the native terminal module is compiled here, and an older
+          # C library keeps the packages running on older distributions.
+          - name: Linux
+            os: ubuntu-22.04
+            rid: linux-x64
+            target: --linux
+          - name: Windows
+            os: windows-latest
+            rid: win-x64
+            target: --win
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      ARBOR_VERSION: ${{ needs.version.outputs.version }}
+      # The feed the packages are built with: installed copies read their updates from it.
+      ARBOR_UPDATE_URL: ${{ needs.version.outputs.feed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install rpm tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y rpm
       - name: Publish the backend
         run: |
-          set -eu
-          for rid in linux-x64 win-x64; do
-            dotnet publish backend/src/Arbor.Host.JsonRpc -c Release --self-contained -r "$rid" \
-              -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none \
-              -p:Version="${{ steps.release.outputs.version }}" -o "frontend/build/backend/$rid"
-          done
-
+          dotnet publish backend/src/Arbor.Host.JsonRpc -c Release --self-contained -r "${{ matrix.rid }}" \
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none \
+            -p:Version="$ARBOR_VERSION" -o "frontend/build/backend/${{ matrix.rid }}"
       - name: Build the packages
-        # The Windows installer is built on Linux through Wine. A pre-release version selects
-        # its own update channel, and ARBOR_UPDATE_URL is the feed the packages are built with.
-        env:
-          ARBOR_UPDATE_URL: ${{ steps.release.outputs.feed }}
-          ARBOR_VERSION: ${{ steps.release.outputs.version }}
+        working-directory: frontend
+        # A pre-release version selects its own update channel.
         run: |
-          docker run --rm -v "$PWD:/project" -w /project/frontend -e ARBOR_UPDATE_URL -e ARBOR_VERSION \
-            electronuserland/builder:wine bash -euc '
-              npm ci --no-audit --no-fund
-              npm run build
-              npx electron-builder --linux --win --publish never -c.extraMetadata.version="$ARBOR_VERSION"
-            '
-          sudo chown -R "$(id -u):$(id -g)" frontend/dist
-          rm -f frontend/dist/builder-*.yml
-          ls -l frontend/dist
+          npm ci --no-audit --no-fund
+          npm run build
+          npx electron-builder ${{ matrix.target }} --publish never -c.extraMetadata.version="$ARBOR_VERSION"
+          rm -f dist/builder-*.yml
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.rid }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            frontend/dist/*.AppImage
+            frontend/dist/*.deb
+            frontend/dist/*.rpm
+            frontend/dist/*.exe
+            frontend/dist/*.blockmap
+            frontend/dist/*.yml
+
+  publish:
+    name: Publish
+    needs: [version, package]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+      - run: ls -l dist
 
       - name: Publish a release
         if: github.ref_type == 'tag'
-        working-directory: frontend/dist
+        working-directory: dist
         run: |
           set -eu
-          version="${{ steps.release.outputs.version }}"
+          version="$VERSION"
           # The notes are this version's section of the changelog.
           awk -v v="$version" '$1 == "##" { on = ($2 == v) ; next } on' "$GITHUB_WORKSPACE/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
           # A draft first: installed copies read the latest published release, so it only
@@ -99,7 +165,7 @@ jobs:
 
       - name: Publish a develop build
         if: github.ref_type == 'branch'
-        working-directory: frontend/dist
+        working-directory: dist
         run: |
           set -eu
           if ! gh release view "$DEVELOP_RELEASE" >/dev/null 2>&1; then

@@ -26,7 +26,8 @@ async function step(name, work) {
   page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()))
   page.on('pageerror', (error) => consoleErrors.push(String(error)))
   page.setDefaultTimeout(8000)
-  const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) })
+  // The first capture can fail while the window is still warming up on a virtual display: retry once.
+  const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) }).catch(() => page.waitForTimeout(1000).then(() => page.screenshot({ path: path.join(shots, `${name}.png`) })))
 
   await step('graph renders every commit', async () => {
     await page.waitForSelector('.row')
