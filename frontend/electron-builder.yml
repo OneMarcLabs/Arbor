@@ -1,0 +1,74 @@
+# Packaging for Linux and Windows. The backend is published per platform into
+# build/backend/<os>-<arch> (npm run build:backend:linux / build:backend:win) and
+# shipped as a self-contained executable, so users need no .NET runtime.
+appId: io.github.fmarcelinopt.arbor
+productName: Arbor
+copyright: Copyright 2026 Filipe Marcelino
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - out/**
+  - package.json
+  - "!**/*.{pdb,map}"
+  - "!node_modules/node-pty/{src,deps,third_party,scripts,binding.gyp,typings}/**"
+
+asarUnpack:
+  - node_modules/node-pty/**
+
+extraResources:
+  - from: build/backend/${os}-${arch}
+    to: backend
+    filter:
+      - "**/*"
+      - "!**/*.pdb"
+
+# node-pty uses Node-API, so the binary compiled for Linux and the Windows prebuilds work in
+# Electron as they are. Rebuilding would try to compile the Windows module on Linux.
+npmRebuild: false
+
+# Where installed copies look for updates (latest.yml, latest-linux.yml and the packages).
+# Given by the build environment, so each distributor can host its own release feed.
+publish:
+  provider: generic
+  url: ${env.ARBOR_UPDATE_URL}
+
+linux:
+  target:
+    - AppImage
+    - deb
+    - rpm
+  category: Development
+  icon: ../resources/branding/icon.png
+  executableName: arbor
+  maintainer: Filipe Marcelino
+  synopsis: A Git client for platforms made of many repositories
+  files:
+    - "!node_modules/node-pty/prebuilds/**"
+
+deb:
+  depends:
+    - git
+
+rpm:
+  depends:
+    - git
+
+win:
+  target:
+    - nsis
+  icon: ../resources/branding/icon.png
+  files:
+    - "!node_modules/node-pty/build/**"
+    - "!node_modules/node-pty/prebuilds/!(win32-x64)/**"
+
+nsis:
+  # The installer's identity. It stays the value of the first releases, so newer installers
+  # upgrade a copy installed by older ones instead of installing next to it.
+  guid: io.github.fmarcelino.arbor
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react'
+import { api, errorMessage, rpc } from '../../api'
+import { useUi } from '../../stores/ui'
+import { feedUrlProblem } from './feed'
+
+interface Settings {
+  batchConcurrency: number
+  minBatchConcurrency: number
+  maxBatchConcurrency: number
+  updateFeedUrl: string | null
+  offerMergeRequest: boolean
+}
+
+type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
+
+export function SettingsView() {
+  const showError = useUi((s) => s.showError)
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [value, setValue] = useState('')
+  const [feed, setFeed] = useState('')
+  const [offer, setOffer] = useState(true)
+  const [updates, setUpdates] = useState<UpdateInfo | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    rpc<Settings>('GetSettings').then(
+      (loaded) => {
+        setSettings(loaded)
+        setValue(String(loaded.batchConcurrency))
+        setFeed(loaded.updateFeedUrl ?? '')
+        setOffer(loaded.offerMergeRequest)
+      },
+      (error) => showError(errorMessage(error))
+    )
+    void api.updateInfo().then(setUpdates)
+  }, [showError])
+
+  if (!settings) return null
+
+  const parsed = Number(value)
+  const concurrencyValid = value !== '' && Number.isInteger(parsed) && parsed >= settings.minBatchConcurrency && parsed <= settings.maxBatchConcurrency
+  const feedProblem = feedUrlProblem(feed)
+  const valid = concurrencyValid && feedProblem === null
+
+  const save = async () => {
+    try {
+      showError(null)
+      const trimmed = feed.trim()
+      const customFeed = trimmed ? (trimmed.endsWith('/') ? trimmed : `${trimmed}/`) : null
+      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer })
+      // Applies the feed now, so the next check does not wait for a restart.
+      await api.applyUpdateFeed(customFeed)
+      setFeed(customFeed ?? '')
+      setSaved(true)
+    } catch (error) {
+      showError(errorMessage(error))
+    }
+  }
+
+  return (
+    <div className="accounts settings">
+      <div className="toolbar">
+        <h2>Settings</h2>
+      </div>
+      <div className="account-list">
+        <label className="setting">
+          <strong>Repositories processed in parallel</strong>
+          <small>Used by batch actions. Default 6, maximum {settings.maxBatchConcurrency}. Higher values put more load on the Git server.</small>
+          <input
+            type="number"
+            min={settings.minBatchConcurrency}
+            max={settings.maxBatchConcurrency}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value)
+              setSaved(false)
+            }}
+          />
+        </label>
+        <label className="setting">
+          <strong>Update feed</strong>
+          <small>
+            Where this copy looks for new versions{updates ? ` (channel "${updates.channel}")` : ''}. Leave empty to use the feed it was published with
+            {updates?.builtInUrl ? `: ${updates.builtInUrl}` : '.'}
+            {updates && !updates.active && ' Only the AppImage and the Windows installer update themselves, so this copy ignores it.'}
+          </small>
+          <input
+            type="url"
+            placeholder={updates?.builtInUrl ?? 'https://example.com/arbor/'}
+            value={feed}
+            spellCheck={false}
+            onChange={(event) => {
+              setFeed(event.target.value)
+              setSaved(false)
+            }}
+          />
+        </label>
+        <label className="setting setting-check">
+          <input
+            type="checkbox"
+            checked={offer}
+            onChange={(event) => {
+              setOffer(event.target.checked)
+              setSaved(false)
+            }}
+          />
+          <span>
+            <strong>Offer to push and open a merge request after a commit</strong>
+            <small>On work branches (not main, master, develop and the like), the message after a commit has Push and Push and open merge request buttons.</small>
+          </span>
+        </label>
+        <div className="setting-actions">
+          <button className="primary" disabled={!valid} onClick={() => void save()}>Save</button>
+          {saved && <span className="muted">Saved</span>}
+          {feed.trim() && <button onClick={() => { setFeed(''); setSaved(false) }}>Use the built-in feed</button>}
+          {!concurrencyValid && <span className="danger-text">Enter a whole number from {settings.minBatchConcurrency} to {settings.maxBatchConcurrency}.</span>}
+          {feedProblem && <span className="danger-text">{feedProblem}</span>}
+        </div>
+      </div>
+    </div>
+  )
+}

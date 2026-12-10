@@ -1,0 +1,31 @@
+// Example rules for a platform split into many repositories: each service has one repository
+// per layer (Domain, Application, Infrastructure, Interfaces...), services are grouped in
+// families, and documentation and tools live next to the code.
+//
+//   platform/
+//     Services/Billing/Domain/Billing Domain
+//     Services/Billing/Infrastructure/Billing Database
+//     Services/Services CI
+//     Functions/Thumbnails/Thumbnails Worker
+//     Shared/Kernel
+//     Docs/Architecture
+//     Tools/Code Generator
+//     Tools/Code Generator - Wiki
+//
+// The first matching rule wins. "*" matches within one folder name, a "**" folder matches any
+// number of folders, and {1} in a group name is the text the first "*" matched.
+{
+  "root": "/work/platform",
+  "unmatched": { "workspace": "Platform - Code", "group": "Unsorted" },
+  "rules": [
+    // One group per service, and one for the family CI
+    { "match": "Services/Services CI", "workspace": "Platform - Code", "group": "Services - CI" },
+    { "match": "Services/*/**", "workspace": "Platform - Code", "group": "Services - {1}" },
+    { "match": "Functions/*/**", "workspace": "Platform - Code", "group": "Functions - {1}" },
+    { "match": "Shared/**", "workspace": "Platform - Code", "group": "Shared" },
+
+    // Wikis go with the documentation, before the generic tools rule
+    { "match": ["Docs/*", "Tools/* - Wiki"], "workspace": "Platform - Documentation", "group": "Documentation" },
+    { "match": "Tools/*", "workspace": "Platform - Tools", "group": "Tools" }
+  ]
+}

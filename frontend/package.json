@@ -1,0 +1,50 @@
+{
+  "name": "arbor",
+  "productName": "Arbor",
+  "version": "0.0.8",
+  "description": "A graphical Git client built on the Git CLI.",
+  "homepage": "https://github.com/fmarcelinoPT/arbor",
+  "author": "Filipe Marcelino",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "rebuild:native": "electron-rebuild -f -w node-pty",
+    "build:backend": "dotnet publish ../backend/src/Arbor.Host.JsonRpc -c Release -o resources/backend --nologo -v q",
+    "build:all": "npm run build:backend && npm run build",
+    "build:backend:linux": "dotnet publish ../backend/src/Arbor.Host.JsonRpc -c Release --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none --nologo -v q -r linux-x64 -o build/backend/linux-x64",
+    "build:backend:win": "dotnet publish ../backend/src/Arbor.Host.JsonRpc -c Release --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none --nologo -v q -r win-x64 -o build/backend/win-x64",
+    "package:linux": "npm run build:backend:linux && npm run build && electron-builder --linux --publish never",
+    "package:win": "npm run build:backend:win && npm run build && electron-builder --win --publish never",
+    "app": "electron ."
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "electron-updater": "6.8.11",
+    "node-pty": "1.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vscode-jsonrpc": "^8.2.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.2.1",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "playwright": "1.65.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.7",
+    "vitest": "5.1.0"
+  }
+}

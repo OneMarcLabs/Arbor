@@ -1,0 +1,125 @@
+// Drives the built Arbor app against a sample repository.
+const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
+const { _electron } = require('playwright')
+const { execFileSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const repo = process.argv[2]
+const shots = process.argv[3]
+const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+const results = []
+
+async function step(name, work) {
+  try {
+    await work()
+    results.push(`PASS ${name}`)
+  } catch (error) {
+    results.push(`FAIL ${name}: ${error.message.split('\n').slice(0, 3).join(' ')}`)
+  }
+}
+
+;(async () => {
+  const app = await _electron.launch({ args: [ARBOR_APP, `--repo=${repo}`], timeout: 30000 })
+  const page = await app.firstWindow()
+  const consoleErrors = []
+  page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()))
+  page.on('pageerror', (error) => consoleErrors.push(String(error)))
+  page.setDefaultTimeout(8000)
+  const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) })
+
+  await step('graph renders every commit', async () => {
+    await page.waitForSelector('.row')
+    const count = await page.locator('.row').count()
+    const expected = Number(git('rev-list', '--all', '--count').trim())
+    if (count !== expected) throw new Error(`rows ${count}, expected ${expected}`)
+    await shot('1-graph')
+  })
+
+  await step('sidebar lists refs and stash', async () => {
+    await page.locator('.sidebar li', { hasText: 'feature/login' }).first().waitFor()
+    await page.locator('.sidebar li', { hasText: 'v0.1' }).first().waitFor()
+    await page.locator('.sidebar li', { hasText: 'wip readme' }).first().waitFor()
+  })
+
+  await step('stage a single hunk', async () => {
+    await page.locator('.changes li', { hasText: 'app.txt' }).first().click()
+    await page.waitForSelector('.hunk')
+    const hunks = await page.locator('.hunk').count()
+    if (hunks !== 2) throw new Error(`hunks ${hunks}`)
+    await shot('2-diff')
+    await page.locator('.hunk button', { hasText: 'Stage hunk' }).first().click()
+    await page.waitForFunction(() => document.querySelectorAll('.hunk').length === 1)
+    const staged = git('diff', '--cached')
+    if (!staged.includes('line two changed') || staged.includes('thirty-nine')) throw new Error('wrong staged content')
+  })
+
+  await step('commit staged hunk', async () => {
+    await page.fill('.composer input[placeholder="Summary"]', 'Change line two')
+    await page.locator('.composer button.primary').click()
+    await page.locator('.row', { hasText: 'Change line two' }).first().waitFor()
+    if (git('log', '-1', '--format=%s').trim() !== 'Change line two') throw new Error('commit missing')
+  })
+
+  await step('merge conflict is detected and resolved', async () => {
+    await page.locator('.sidebar li', { hasText: 'feature/conflict' }).first().click({ button: 'right' })
+    await page.locator('.menu li', { hasText: 'Merge into' }).click()
+    await page.waitForSelector('.banner')
+    await page.locator('.changes li', { hasText: 'conflict.txt' }).first().click()
+    await page.waitForSelector('.result')
+    await page.waitForFunction(() => document.querySelector('.result').value.includes('<<<<<<<'))
+    await shot('3-conflict')
+    await page.locator('button', { hasText: 'Use theirs' }).click()
+    await page.locator('button', { hasText: 'Save and mark resolved' }).click()
+    await page.waitForFunction(() => !document.querySelector('.result'))
+    await page.locator('.banner button', { hasText: 'Continue' }).click()
+    await page.waitForSelector('.banner', { state: 'detached' })
+    if (git('show', 'HEAD:conflict.txt').trim() !== 'theirs') throw new Error('wrong merge result')
+    if (git('log', '-1', '--format=%P').trim().split(' ').length !== 2) throw new Error('not a merge commit')
+  })
+
+  await step('git refusal on a dirty tree is shown to the user', async () => {
+    await page.locator('.row', { hasText: 'Add readme' }).first().click({ button: 'right' })
+    await page.locator('.menu li', { hasText: 'Create branch here' }).click()
+    await page.fill('.dialog input', 'refused-branch')
+    await page.locator('.dialog button[type="submit"]').click()
+    await page.locator('.error', { hasText: 'would be overwritten' }).waitFor()
+    await page.locator('.error').click()
+    if (git('branch', '--list', 'refused-branch').trim()) throw new Error('branch was created')
+  })
+
+  await step('dialog creates a branch from a commit', async () => {
+    await page.locator('.row', { hasText: "Merge branch 'feature/conflict'" }).first().click({ button: 'right' })
+    await page.locator('.menu li', { hasText: 'Create branch here' }).click()
+    await page.fill('.dialog input', 'from-dialog')
+    await page.locator('.dialog button[type="submit"]').click()
+    await page.locator('.sidebar li.current', { hasText: 'from-dialog' }).waitFor()
+    await shot('4-branch')
+  })
+
+  await step('terminal runs a command in the repository', async () => {
+    await page.locator('.toolbar button', { hasText: 'Terminal' }).click()
+    await page.waitForSelector('.xterm')
+    // Type only once the shell has printed its prompt, then wait for the file instead of sleeping.
+    await page.waitForFunction(() => (document.querySelector('.xterm-rows')?.textContent ?? '').trim().length > 0, null, { timeout: 15000 })
+    await page.locator('.xterm').click()
+    await page.keyboard.type('touch from-terminal.marker\n')
+    const marker = path.join(repo, 'from-terminal.marker')
+    for (let waited = 0; !fs.existsSync(marker) && waited < 10000; waited += 250) await page.waitForTimeout(250)
+    await shot('5-terminal')
+    git('ls-files', '--error-unmatch', '--others', 'from-terminal.marker')
+  })
+
+  await step('reflog panel shows entries', async () => {
+    await page.locator('.toolbar button', { hasText: 'Reflog' }).click()
+    await page.locator('.reflog li').first().waitFor()
+  })
+
+  results.push(`console errors: ${consoleErrors.length ? consoleErrors.join(' | ') : 'none'}`)
+  await app.close()
+  console.log(results.join('\n'))
+})().catch((error) => {
+  console.log(results.join('\n'))
+  console.error('E2E crashed:', error.message)
+  process.exit(1)
+})

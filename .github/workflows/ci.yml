@@ -1,0 +1,79 @@
+# Builds and tests the .NET backend and the Electron frontend.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+      - run: dotnet build backend/Arbor.slnx -c Release
+      - run: dotnet format backend/Arbor.slnx --verify-no-changes --no-restore
+      - run: dotnet test backend/Arbor.slnx -c Release --no-build
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    env:
+      # The Electron binary is only needed to run the app, not to build or unit test it.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    # The suites drive real Electron windows on a virtual display. They do not block a merge
+    # until they have proved stable on the hosted runners.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run rebuild:native
+      - name: Allow the Electron sandbox
+        # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's sandbox needs.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run the suites
+        run: xvfb-run -a e2e/run-all.sh --build

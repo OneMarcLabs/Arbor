@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Arbor.Application/Arbor.Application.csproj" />
+    <Project Path="src/Arbor.Domain/Arbor.Domain.csproj" />
+    <Project Path="src/Arbor.Host.JsonRpc/Arbor.Host.JsonRpc.csproj" />
+    <Project Path="src/Arbor.Infrastructure/Arbor.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arbor.Tests/Arbor.Tests.csproj" />
+  </Folder>
+</Solution>

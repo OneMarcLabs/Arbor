@@ -1,0 +1,45 @@
+// Platform decisions of the main process, kept free of Electron imports so they can be unit tested.
+import { join } from 'node:path'
+
+export interface BackendCommand {
+  file: string
+  args: string[]
+}
+
+/**
+ * Packaged builds ship a self-contained backend executable, so users need no .NET runtime.
+ * During development the framework-dependent build in resources/backend runs through dotnet.
+ */
+export function backendCommand(isPackaged: boolean, appPath: string, resourcesPath: string, platform: NodeJS.Platform): BackendCommand {
+  const name = 'Arbor.Host.JsonRpc'
+  if (isPackaged) return { file: join(resourcesPath, 'backend', platform === 'win32' ? `${name}.exe` : name), args: [] }
+  return { file: 'dotnet', args: [join(appPath, 'resources', 'backend', `${name}.dll`)] }
+}
+
+/** The user's shell: $SHELL on Linux and macOS, PowerShell on Windows unless ARBOR_SHELL says otherwise. */
+export function defaultShell(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string {
+  if (env.ARBOR_SHELL) return env.ARBOR_SHELL
+  if (platform === 'win32') return 'powershell.exe'
+  return env.SHELL || '/bin/bash'
+}
+
+/**
+ * Only the AppImage and the Windows installer can replace themselves. The .deb and .rpm
+ * packages belong to the system package manager, so they are left alone.
+ */
+export function canSelfUpdate(isPackaged: boolean, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): boolean {
+  if (!isPackaged || env.ARBOR_DISABLE_UPDATES) return false
+  return platform === 'win32' || Boolean(env.APPIMAGE)
+}
+
+/** The update channel of a version: its pre-release tag ("develop" in 0.0.6-develop.3), or "latest". */
+export function updateChannel(version: string): string {
+  const prerelease = /^\d+\.\d+\.\d+-([0-9A-Za-z]+)/.exec(version)
+  return prerelease ? prerelease[1] : 'latest'
+}
+
+/** The feed URL a build was published with, read from its app-update.yml. */
+export function builtInFeedUrl(appUpdateYml: string | null): string | null {
+  const match = appUpdateYml && /^url:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(appUpdateYml)
+  return match ? match[1] : null
+}

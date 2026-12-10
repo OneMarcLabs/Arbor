@@ -1,0 +1,98 @@
+// Repository context menu: single and multiple selection, scrolling group submenu, hover highlight.
+const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
+const { _electron } = require('playwright')
+const fs = require('node:fs')
+const path = require('node:path')
+const [repos, dataDir, shots] = process.argv.slice(2)
+const alpha = path.join(repos, 'alpha'), beta = path.join(repos, 'beta'), gamma = path.join(repos, 'nested', 'gamma')
+const groups = [{ id: 'g0', name: 'Core', repositories: [alpha, beta, gamma] }]
+for (let i = 1; i <= 12; i++) groups.push({ id: `g${i}`, name: `Services - Component ${String(i).padStart(2, '0')}`, repositories: [] })
+fs.writeFileSync(path.join(dataDir, 'workspaces.json'), JSON.stringify([{ id: 'w1', name: 'Platform', groups, rulesFile: null }]))
+const stored = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'workspaces.json'), 'utf8'))[0].groups
+const groupOf = (repo) => stored().find((g) => g.repositories.includes(repo))?.name
+
+const results = []
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+;(async () => {
+  const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
+  const page = await app.firstWindow()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  page.setDefaultTimeout(8000)
+  const row = (name) => page.locator('.repo-row', { has: page.locator('.repo-name', { hasText: new RegExp(`^${name}$`) }) })
+  const menu = page.locator('ul.menu').first()
+  const item = (label) => page.locator('ul.menu li[role=menuitem]', { hasText: new RegExp(`^${label}$`) })
+  await row('alpha').waitFor()
+
+  await step('single repository: same actions as the toolbar, plus open and move', async () => {
+    await row('alpha').click({ button: 'right' })
+    const labels = await menu.locator('li[role=menuitem]').allInnerTexts()
+    const expected = ['Open', 'Open in VS Code', 'Open in file manager', 'Open in GitLab', 'Copy path', 'Fetch', 'Pull', 'Push', 'Switch branch...', 'New branch...', 'Stash', 'Pop', 'Move to group', 'Remove from workspace']
+    if (JSON.stringify(labels.map((l) => l.trim())) !== JSON.stringify(expected)) throw new Error(labels.join(' | '))
+  })
+  await step('hovered item uses the accent colours', async () => {
+    await item('Pull').hover()
+    const [bg, accent] = await item('Pull').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()])
+    if (bg !== 'rgb(0, 120, 212)' || accent !== '#0078d4') throw new Error(`${bg} / ${accent}`)
+    await page.screenshot({ path: `${shots}/menu-hover.png` })
+  })
+  await step('group submenu scrolls and has a filter', async () => {
+    await item('Move to group').hover()
+    const sub = page.locator('ul.menu.menu-scroll')
+    await sub.waitFor()
+    const { scroll, client, count } = await sub.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, count: el.querySelectorAll('li[role=menuitem]').length }))
+    if (count !== 12) throw new Error(`groups listed: ${count}`)
+    if (scroll <= client) throw new Error('submenu does not scroll')
+    await page.screenshot({ path: `${shots}/menu-submenu.png` })
+    await sub.locator('input').fill('07')
+    await sub.locator('input').press('Enter')
+    await menu.waitFor({ state: 'detached' })
+    await page.waitForTimeout(500)
+    if (groupOf(alpha) !== 'Services - Component 07') throw new Error(`alpha is in ${groupOf(alpha)}`)
+  })
+  await step('a right click on a repository outside the selection acts on it alone', async () => {
+    await row('beta').locator('input[type=checkbox]').click()
+    await row('gamma').click({ button: 'right' })
+    if (!(await item('Fetch').count())) throw new Error('expected a single-repository menu')
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    if ((await page.locator('.batch-bar').innerText()).indexOf('1 selected') < 0) throw new Error('selection changed')
+  })
+  await step('a right click inside a multiple selection acts on the selection', async () => {
+    await row('gamma').locator('input[type=checkbox]').click()
+    await row('gamma').click({ button: 'right' })
+    const labels = (await menu.locator('li[role=menuitem]').allInnerTexts()).map((l) => l.trim())
+    if (!labels.includes('Fetch 2 repositories') || labels.includes('Open')) throw new Error(labels.join(' | '))
+    await item('Fetch 2 repositories').click()
+    await page.locator('.batch-dialog').waitFor()
+    const panel = await page.locator('.batch-dialog').innerText()
+    if (!panel.includes('beta') || !panel.includes('gamma') || panel.includes('alpha')) throw new Error(panel.slice(0, 200))
+  })
+  await step('moving a multiple selection moves every repository', async () => {
+    const close = page.getByRole('button', { name: /^(Close|Cancel)$/ }).first()
+    if (await close.count()) await close.click()
+    await row('gamma').click({ button: 'right' })
+    await item('Move 2 repositories to group').hover()
+    await page.locator('ul.menu.menu-scroll li[role=menuitem]', { hasText: 'Services - Component 12' }).click()
+    await page.waitForTimeout(500)
+    if (groupOf(beta) !== 'Services - Component 12' || groupOf(gamma) !== 'Services - Component 12') throw new Error(`${groupOf(beta)} / ${groupOf(gamma)}`)
+  })
+  await step('the menu stays inside the window near the right edge', async () => {
+    await row('alpha').scrollIntoViewIfNeeded()
+    const box = await row('alpha').boundingBox()
+    await page.mouse.click(box.x + box.width - 5, box.y + box.height / 2, { button: 'right' })
+    await menu.waitFor()
+    const m = await menu.boundingBox()
+    const width = await page.evaluate(() => window.innerWidth)
+    if (m.x + m.width > width) throw new Error(`menu overflows: ${m.x + m.width} > ${width}`)
+    await item('Move to group').hover()
+    const sub = await page.locator('ul.menu.menu-scroll').boundingBox()
+    if (sub.x + sub.width > width || sub.x < 0) throw new Error(`submenu overflows: ${sub.x}..${sub.x + sub.width}`)
+    await page.screenshot({ path: `${shots}/menu-edge.png` })
+    await page.keyboard.press('Escape')
+  })
+  results.push(`console errors: ${errors.length ? errors.join(' | ') : 'none'}`)
+  console.log(results.join('\n'))
+  await app.close()
+})().catch((e) => { console.log('FAIL', e.message); process.exit(1) })
