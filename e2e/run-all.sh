@@ -25,6 +25,8 @@ trap 'rm -rf -- "$work"' EXIT
 # Screenshots go to E2E_SHOTS when it is set; otherwise they are removed with the rest.
 shots="${E2E_SHOTS:-$work/shots}"
 mkdir -p "$shots" "$work/bin"
+# A step that fails keeps a screenshot of the window there, named failed-<suite>-<n>-<step>.png.
+export E2E_FAIL_SHOTS="$shots"
 
 # A stand-in for VS Code: records the folder it was asked to open.
 cat > "$work/bin/code" <<EOF

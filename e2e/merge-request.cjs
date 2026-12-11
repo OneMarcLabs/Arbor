@@ -1,6 +1,7 @@
 // After a commit, Arbor offers to push and open the merge request, using the link the server prints.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -35,11 +36,11 @@ git(repo, 'push', '-q', 'origin', 'main')
 git(repo, 'switch', '-qc', 'feat/x')
 
 const results = []
-const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { await failShot(name); results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
 
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP, `--repo=${repo}`], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -51,14 +52,30 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
   const commit = async (file, message, button = 'Commit') => {
     fs.writeFileSync(path.join(repo, file), `${message}\n`)
     // Arbor refreshes when its window gains focus, as it does after an edit in another program.
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    // The Stage button shows on hover.
+    // A refresh asked for while another one runs is not repeated, so ask until the file is listed.
     const item = page.locator('.file-list li', { hasText: file })
-    await item.hover()
-    await item.locator('button', { hasText: /^Stage$/ }).click()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await until(async () => {
+      if ((await item.count()) > 0) return true
+      await page.waitForTimeout(500)
+      if ((await item.count()) === 0) await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      return false
+    }, `${file} to be listed`)
+    // The Stage button shows on hover, and a refresh of the list in between takes the hover away.
+    await until(async () => {
+      await item.hover()
+      return item.locator('button', { hasText: /^Stage$/ }).click({ timeout: 1500 }).then(() => true, () => false)
+    }, `the Stage button of ${file}`)
     await page.locator('.file-list li', { hasText: file }).locator('button', { hasText: /^Unstage$/ }).waitFor({ state: 'attached' })
     await page.fill('.composer input[placeholder="Summary"]', message)
     await page.locator('.composer-actions button', { hasText: new RegExp(`^${button.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click()
+  }
+  // For the checks that no offer shows: the composer empties once the commit is made, and the
+  // offer, when there is one, follows it at once. The short wait after that is for an offer that
+  // should not come, so there is no state to wait for.
+  const committed = async () => {
+    await until(async () => (await page.inputValue('.composer input[placeholder="Summary"]')) === '', 'the commit to be made')
+    await page.waitForTimeout(500)
   }
   const dismissToasts = async () => { for (const close of await page.locator('.toast .toast-close').all()) await close.click().catch(() => {}) }
   await page.waitForSelector('.row')
@@ -101,8 +118,8 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     hint('none')
     await page.locator('.sidebar li', { hasText: /^feat\/x/ }).first().click({ button: 'right' })
     await page.locator('ul.menu li[role=menuitem]', { hasText: /^Open merge request$/ }).click()
-    await page.waitForTimeout(300)
-    const urls = await opened()
+    const urls = []
+    await until(async () => urls.push(...(await opened())) > 0, 'the page to open').catch(() => {})
     if (JSON.stringify(urls) !== JSON.stringify([CREATE])) throw new Error(JSON.stringify(urls))
   })
 
@@ -112,12 +129,12 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await page.locator('.composer label', { hasText: 'Amend previous commit' }).locator('input').check()
     if (!(await page.locator('.composer-actions button', { hasText: 'Commit & push' }).isDisabled())) throw new Error('Commit & push enabled while amending')
     await page.locator('.composer-actions button.primary').click()
-    await page.waitForTimeout(800)
+    await committed()
     if (await page.locator('.toast', { hasText: 'Committed to' }).count()) throw new Error('offered after an amend')
     git(repo, 'switch', '-q', 'main')
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await commit('d.txt', 'Add d on main')
-    await page.waitForTimeout(800)
+    await committed()
     if (await page.locator('.toast', { hasText: 'Committed to' }).count()) throw new Error('offered on main')
   })
 
@@ -127,7 +144,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     fs.writeFileSync(settings, JSON.stringify([{ batchConcurrency: 6, updateFeedUrl: null, offerMergeRequest: false }]))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await commit('e.txt', 'Add e')
-    await page.waitForTimeout(800)
+    await committed()
     if (await page.locator('.toast', { hasText: 'Committed to' }).count()) throw new Error('offered while turned off')
   })
 

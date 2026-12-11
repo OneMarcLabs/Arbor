@@ -1,6 +1,7 @@
 // Drives workspaces, batch actions, the editor launcher and accounts in the built app.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -17,6 +18,7 @@ async function step(name, work) {
     await work()
     results.push(`PASS ${name}`)
   } catch (error) {
+    await failShot(name)
     results.push(`FAIL ${name}: ${error.message.split('\n').slice(0, 3).join(' ')}`)
   }
 }
@@ -31,7 +33,7 @@ const server = http.createServer((request, response) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const serverUrl = `http://127.0.0.1:${server.address().port}`
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const consoleErrors = []
   page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()))
   page.on('pageerror', (error) => consoleErrors.push(String(error)))
@@ -166,7 +168,7 @@ const server = http.createServer((request, response) => {
   await step('VS Code opens from the overview', async () => {
     await page.locator('.repo-row', { hasText: 'alpha' }).locator('button[title="Open in VS Code"]').click()
     await page.waitForFunction(() => true)
-    for (let i = 0; i < 40 && !fs.existsSync(codeLog); i++) await page.waitForTimeout(100)
+    await until(() => fs.existsSync(codeLog), 'VS Code to be asked to open the folder')
     if (fs.readFileSync(codeLog, 'utf8').trim() !== path.join(repos, 'alpha')) throw new Error('wrong path')
   })
 
@@ -176,7 +178,7 @@ const server = http.createServer((request, response) => {
     await page.waitForSelector('.row')
     await page.locator('.tab.active', { hasText: 'alpha' }).waitFor()
     await page.locator('.tool', { hasText: 'VS Code' }).click()
-    for (let i = 0; i < 40 && !fs.existsSync(codeLog); i++) await page.waitForTimeout(100)
+    await until(() => fs.existsSync(codeLog), 'VS Code to be asked to open the folder')
     if (fs.readFileSync(codeLog, 'utf8').trim() !== path.join(repos, 'alpha')) throw new Error('wrong path')
     await shot('13-repository')
   })
@@ -189,10 +191,7 @@ const server = http.createServer((request, response) => {
     })
     await page.locator('.tool', { hasText: 'GitLab' }).click()
     await page.waitForFunction(() => true)
-    for (let i = 0; i < 30; i++) {
-      if ((await app.evaluate(() => globalThis.__opened.length)) > 0) break
-      await page.waitForTimeout(100)
-    }
+    await until(() => app.evaluate(() => globalThis.__opened.length > 0), 'the web address to open').catch(() => {})
     const opened = await app.evaluate(() => globalThis.__opened[0])
     if (opened !== 'https://gitlab.example.test/group/alpha') throw new Error(`opened ${opened}`)
   })

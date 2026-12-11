@@ -76,4 +76,13 @@ jobs:
         # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's sandbox needs.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the suites
+        env:
+          E2E_SHOTS: ${{ runner.temp }}/e2e-shots
         run: xvfb-run -a -s "-screen 0 1600x1000x24" e2e/run-all.sh --build
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-shots
+          retention-days: 14
