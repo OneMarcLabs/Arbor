@@ -58,7 +58,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await item.locator('button', { hasText: /^Stage$/ }).click()
     await page.locator('.file-list li', { hasText: file }).locator('button', { hasText: /^Unstage$/ }).waitFor({ state: 'attached' })
     await page.fill('.composer input[placeholder="Summary"]', message)
-    await page.locator('.composer-actions button', { hasText: new RegExp(`^${button.replace('&', '\\&')}$`) }).click()
+    await page.locator('.composer-actions button', { hasText: new RegExp(`^${button.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click()
   }
   const dismissToasts = async () => { for (const close of await page.locator('.toast .toast-close').all()) await close.click().catch(() => {}) }
   await page.waitForSelector('.row')

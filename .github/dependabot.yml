@@ -1,5 +1,6 @@
 # Weekly dependency updates, as pull requests into develop. Minor and patch updates of each
-# ecosystem come together in one pull request; major updates come one by one.
+# ecosystem come together in one pull request; major updates come one by one. The workflow
+# actions come together whatever the size of the update, because they are tested as a set.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -28,3 +29,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
