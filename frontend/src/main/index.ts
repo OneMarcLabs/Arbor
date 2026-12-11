@@ -77,10 +77,13 @@ app.whenReady().then(() => {
   })
   registerIpc()
   createWindow()
-  // The feed may be customised in the settings; without readable settings the built-in feed is used.
+  // The feed and the channel may be set in the settings; without readable settings the build's own are used.
   void backend
     .invoke('GetSettings', {})
-    .then((settings) => checkForUpdates((settings as { updateFeedUrl?: string | null }).updateFeedUrl ?? null))
+    .then((settings) => {
+      const { updateFeedUrl, updateChannel } = settings as { updateFeedUrl?: string | null; updateChannel?: string | null }
+      checkForUpdates(updateFeedUrl ?? null, updateChannel ?? null)
+    })
     .catch(() => checkForUpdates(null))
   integrateAppImage().catch((error: Error) => console.warn(`Could not add Arbor to the applications menu: ${error.message}`))
 })

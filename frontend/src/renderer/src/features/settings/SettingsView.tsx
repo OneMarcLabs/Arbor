@@ -9,6 +9,7 @@ interface Settings {
   maxBatchConcurrency: number
   updateFeedUrl: string | null
   offerMergeRequest: boolean
+  updateChannel: string | null
 }
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
@@ -19,6 +20,8 @@ export function SettingsView() {
   const [value, setValue] = useState('')
   const [feed, setFeed] = useState('')
   const [offer, setOffer] = useState(true)
+  // null follows the channel of the installed build.
+  const [channel, setChannel] = useState<string | null>(null)
   const [updates, setUpdates] = useState<UpdateInfo | null>(null)
   const [saved, setSaved] = useState(false)
 
@@ -29,6 +32,7 @@ export function SettingsView() {
         setValue(String(loaded.batchConcurrency))
         setFeed(loaded.updateFeedUrl ?? '')
         setOffer(loaded.offerMergeRequest)
+        setChannel(loaded.updateChannel)
       },
       (error) => showError(errorMessage(error))
     )
@@ -41,15 +45,17 @@ export function SettingsView() {
   const concurrencyValid = value !== '' && Number.isInteger(parsed) && parsed >= settings.minBatchConcurrency && parsed <= settings.maxBatchConcurrency
   const feedProblem = feedUrlProblem(feed)
   const valid = concurrencyValid && feedProblem === null
+  const buildChannel = updates?.channel ?? 'latest'
+  const shownChannel = channel ?? buildChannel
 
   const save = async () => {
     try {
       showError(null)
       const trimmed = feed.trim()
       const customFeed = trimmed ? (trimmed.endsWith('/') ? trimmed : `${trimmed}/`) : null
-      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer })
-      // Applies the feed now, so the next check does not wait for a restart.
-      await api.applyUpdateFeed(customFeed)
+      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer, updateChannel: channel })
+      // Applies the feed and the channel now, so the next check does not wait for a restart.
+      await api.applyUpdateFeed(customFeed, channel)
       setFeed(customFeed ?? '')
       setSaved(true)
     } catch (error) {
@@ -78,11 +84,30 @@ export function SettingsView() {
           />
         </label>
         <label className="setting">
+          <strong>Update channel</strong>
+          <small>
+            Stable follows the releases. Develop follows the build of every merged change, which comes first and may be unstable. This copy is a {buildChannel === 'latest' ? 'release' : `${buildChannel} build`}
+            {shownChannel === 'latest' && buildChannel !== 'latest' && ', so it moves to Stable with the next release: Arbor never installs an older version'}.
+            {updates && !updates.active && ' Only the AppImage and the Windows installer update themselves, so this copy ignores it.'}
+          </small>
+          <select
+            value={shownChannel}
+            onChange={(event) => {
+              // Choosing the channel of the installed build goes back to following it.
+              setChannel(event.target.value === buildChannel ? null : event.target.value)
+              setSaved(false)
+            }}
+          >
+            <option value="latest">Stable</option>
+            <option value="develop">Develop</option>
+            {shownChannel !== 'latest' && shownChannel !== 'develop' && <option value={shownChannel}>{shownChannel}</option>}
+          </select>
+        </label>
+        <label className="setting">
           <strong>Update feed</strong>
           <small>
-            Where this copy looks for new versions{updates ? ` (channel "${updates.channel}")` : ''}. Leave empty to use the feed it was published with
-            {updates?.builtInUrl ? `: ${updates.builtInUrl}` : '.'}
-            {updates && !updates.active && ' Only the AppImage and the Windows installer update themselves, so this copy ignores it.'}
+            Where this copy looks for new versions. Leave empty to use the feed it was published with
+            {updates?.builtInUrl ? `: ${updates.builtInUrl}` : '.'} An address given here is used for either channel.
           </small>
           <input
             type="url"

@@ -2,11 +2,12 @@ import { app, ipcMain } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { builtInFeedUrl, canSelfUpdate, updateChannel } from './platform'
+import { builtInFeedUrl, canSelfUpdate, feedUrlForChannel, updateChannel } from './platform'
 
 export interface UpdateInfo {
   /** Whether this copy can update itself (the AppImage and the Windows installer). */
   active: boolean
+  /** The channel of the installed build: "latest" for a release, "develop" for a develop build. */
   channel: string
   /** The feed this build was published with; null when it has none, as in development. */
   builtInUrl: string | null
@@ -27,23 +28,28 @@ export function updateInfo(): UpdateInfo {
 }
 
 /**
- * Checks the feed once; a new version downloads in the background and installs on quit. A custom
- * feed from the settings replaces the built-in one and keeps the channel of this build.
+ * Checks the feed once; a new version downloads in the background and installs on quit. The
+ * channel from the settings replaces the channel of this build, and a custom feed from the
+ * settings replaces the built-in one.
  */
-export function checkForUpdates(customFeedUrl: string | null): void {
+export function checkForUpdates(customFeedUrl: string | null, chosenChannel: string | null = null): void {
   const info = updateInfo()
   if (!info.active) return
   if (!listening) {
     autoUpdater.on('error', (error) => console.warn(`Update check failed: ${error.message}`))
     listening = true
   }
-  const url = customFeedUrl ?? info.builtInUrl
-  if (url) autoUpdater.setFeedURL({ provider: 'generic', url, channel: info.channel })
+  const channel = chosenChannel ?? info.channel
+  const url = customFeedUrl ?? feedUrlForChannel(info.builtInUrl, channel)
+  // Never an older version: a develop build that moves to the stable channel stays as it is
+  // until a release newer than it comes out.
+  autoUpdater.allowDowngrade = false
+  if (url) autoUpdater.setFeedURL({ provider: 'generic', url, channel })
   autoUpdater.checkForUpdatesAndNotify().catch((error: Error) => console.warn(`Update check failed: ${error.message}`))
 }
 
 export function registerUpdateIpc(): void {
   ipcMain.handle('updates:info', () => updateInfo())
-  // Called after the feed is saved in the settings, so the change applies without a restart.
-  ipcMain.handle('updates:apply', (_event, customFeedUrl: string | null) => checkForUpdates(customFeedUrl))
+  // Called after the feed or the channel is saved in the settings, so the change applies without a restart.
+  ipcMain.handle('updates:apply', (_event, customFeedUrl: string | null, channel: string | null) => checkForUpdates(customFeedUrl, channel))
 }

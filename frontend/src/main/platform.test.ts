@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { backendCommand, builtInFeedUrl, canSelfUpdate, defaultShell, updateChannel } from './platform'
+import { backendCommand, builtInFeedUrl, canSelfUpdate, defaultShell, updateChannel, feedUrlForChannel } from './platform'
 
 describe('backendCommand', () => {
   it('runs the self-contained executable from the resources of a packaged app', () => {
@@ -49,5 +49,22 @@ describe('builtInFeedUrl', () => {
     expect(builtInFeedUrl("url: 'https://feed.example.com/a/'\n")).toBe('https://feed.example.com/a/')
     expect(builtInFeedUrl(null)).toBeNull()
     expect(builtInFeedUrl('provider: generic\n')).toBeNull()
+  })
+})
+
+describe('feedUrlForChannel', () => {
+  const stable = 'https://github.com/acme/arbor/releases/latest/download/'
+  const develop = 'https://github.com/acme/arbor/releases/download/develop-channel/'
+
+  it('moves between the latest release and the develop release on GitHub', () => {
+    expect(feedUrlForChannel(stable, 'develop')).toBe(develop)
+    expect(feedUrlForChannel(develop, 'latest')).toBe(stable)
+    expect(feedUrlForChannel(stable, 'latest')).toBe(stable)
+    expect(feedUrlForChannel(develop, 'develop')).toBe(develop)
+  })
+
+  it('keeps the address of any other feed, where channels sit side by side', () => {
+    expect(feedUrlForChannel('https://feed.example.com/arbor/', 'develop')).toBe('https://feed.example.com/arbor/')
+    expect(feedUrlForChannel(null, 'develop')).toBeNull()
   })
 })

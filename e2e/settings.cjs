@@ -1,4 +1,4 @@
-// Settings: the update feed field validates, saves, clears and survives a restart.
+// Settings: the update channel and the update feed validate, save, clear and survive a restart.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
 const fs = require('node:fs')
@@ -24,8 +24,24 @@ const launch = async () => {
   const save = page.getByRole('button', { name: 'Save' })
 
   await step('a development copy explains that it does not update itself', async () => {
-    const hint = await page.locator('.setting small').nth(1).innerText()
-    if (!hint.includes('channel "latest"') || !hint.includes('ignores it')) throw new Error(hint)
+    const hint = await page.locator('.setting', { hasText: 'Update channel' }).locator('small').innerText()
+    if (!hint.includes('This copy is a release') || !hint.includes('ignores it')) throw new Error(hint)
+    if ((await page.locator('.setting select').inputValue()) !== 'latest') throw new Error('channel is not Stable')
+  })
+  await step('the Develop channel is saved and applied', async () => {
+    await page.locator('.setting select').selectOption('develop')
+    await save.click()
+    await page.locator('text=Saved').waitFor()
+    if (stored().updateChannel !== 'develop') throw new Error(JSON.stringify(stored()))
+  })
+  await step('going back to the channel of this copy follows the installed build again', async () => {
+    await page.locator('.setting select').selectOption('latest')
+    await save.click()
+    await page.locator('text=Saved').waitFor()
+    if (stored().updateChannel !== null) throw new Error(JSON.stringify(stored()))
+    await page.locator('.setting select').selectOption('develop')
+    await save.click()
+    await page.locator('text=Saved').waitFor()
   })
   await step('an invalid address disables Save and explains why', async () => {
     await feed.fill('ftp://mirror.example.com/')
@@ -41,10 +57,11 @@ const launch = async () => {
     if (stored().updateFeedUrl !== 'https://mirror.example.com/arbor/') throw new Error(JSON.stringify(stored()))
     await page.screenshot({ path: `${shots}/settings-feed.png` })
   })
-  await step('the feed survives a restart', async () => {
+  await step('the feed and the channel survive a restart', async () => {
     await app.close()
     ;({ app, page } = await launch())
     if ((await page.locator('input[type=url]').inputValue()) !== 'https://mirror.example.com/arbor/') throw new Error(await page.locator('input[type=url]').inputValue())
+    if ((await page.locator('.setting select').inputValue()) !== 'develop') throw new Error('the channel was not kept')
   })
   await step('"Use the built-in feed" clears it', async () => {
     await page.getByRole('button', { name: 'Use the built-in feed' }).click()

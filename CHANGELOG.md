@@ -2,6 +2,16 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## 0.0.10 - 2026-12-11
+
+### Added
+
+- **Update channel** in Settings moves a copy between the stable releases and the develop builds. A copy starts on the channel it was installed from, and the custom update feed works with either channel.
+
+### Changed
+
+- Electron 45.6 and newer build tools, with fixes for the vulnerabilities reported in them.
+
 ## 0.0.9 - 2026-12-11
 
 ### Changed
