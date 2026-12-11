@@ -6,6 +6,7 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ### Fixed
 
+- Branch and tag names are no longer cut off unseen in the graph: a commit with several refs shows the first one and a +N count, with all of them in its tooltip.
 - The integrated terminal no longer opens blank now and then: the first output of the shell could arrive before the terminal was ready to show it.
 
 ## 0.0.12 - 2026-12-11

@@ -100,6 +100,18 @@ async function step(name, work) {
     await shot('4-branch')
   })
 
+  await step('a commit with several refs shows one and counts the others', async () => {
+    // The new branch and main now point at the same commit.
+    const refs = page.locator('.row', { hasText: "Merge branch 'feature/conflict'" }).first().locator('.col-refs')
+    await refs.locator('.chip-more', { hasText: '+1' }).waitFor()
+    if ((await refs.locator('.chip').count()) !== 2) throw new Error(`${await refs.locator('.chip').count()} chips`)
+    if ((await refs.locator('.chip').first().innerText()) !== 'from-dialog') throw new Error('the checked-out branch is not the one shown')
+    const title = await refs.getAttribute('title')
+    if ((title ?? '').split('\n').sort().join(',') !== 'from-dialog,main') throw new Error(`tooltip ${title}`)
+    const cell = await refs.boundingBox(), more = await refs.locator('.chip-more').boundingBox()
+    if (more.x + more.width > cell.x + cell.width + 0.5) throw new Error('the count is cut off')
+  })
+
   await step('terminal runs a command in the repository', async () => {
     await page.locator('.toolbar button', { hasText: 'Terminal' }).click()
     // Type only once the shell has answered, which the terminal marks on its element; reading the
