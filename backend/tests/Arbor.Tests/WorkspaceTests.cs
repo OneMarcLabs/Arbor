@@ -55,7 +55,7 @@ public sealed class WorkspaceTests : IDisposable
     [Fact]
     public async Task PersistsWorkspacesAcrossStoreInstances()
     {
-        var location = new AppDataLocation(Path.Combine(_root, "data"));
+        var location = new AppDataLocation(Path.Join(_root, "data"));
         var created = await new CreateWorkspaceUseCase(new JsonWorkspaceStore(location)).ExecuteAsync(new CreateWorkspace("Work"), Ct);
 
         var loaded = Assert.Single(await new JsonWorkspaceStore(location).GetAllAsync(Ct));
@@ -66,7 +66,7 @@ public sealed class WorkspaceTests : IDisposable
     [Fact]
     public async Task ConcurrentUpdatesDoNotLoseWrites()
     {
-        var store = new JsonWorkspaceStore(new AppDataLocation(Path.Combine(_root, "data")));
+        var store = new JsonWorkspaceStore(new AppDataLocation(Path.Join(_root, "data")));
         var create = new CreateWorkspaceUseCase(store);
         await Task.WhenAll(Enumerable.Range(0, 25).Select(i => create.ExecuteAsync(new CreateWorkspace($"w{i}"), Ct)));
         Assert.Equal(25, (await store.GetAllAsync(Ct)).Count);
@@ -75,26 +75,26 @@ public sealed class WorkspaceTests : IDisposable
     [Fact]
     public async Task ScannerFindsRepositoriesAndSkipsIrrelevantFolders()
     {
-        Directory.CreateDirectory(Path.Combine(_root, "a", ".git"));
-        Directory.CreateDirectory(Path.Combine(_root, "a", "nested", ".git"));
-        Directory.CreateDirectory(Path.Combine(_root, "group", "b", ".git"));
-        Directory.CreateDirectory(Path.Combine(_root, "node_modules", "dep", ".git"));
-        Directory.CreateDirectory(Path.Combine(_root, "too", "deep", "c", ".git"));
+        Directory.CreateDirectory(Path.Join(_root, "a", ".git"));
+        Directory.CreateDirectory(Path.Join(_root, "a", "nested", ".git"));
+        Directory.CreateDirectory(Path.Join(_root, "group", "b", ".git"));
+        Directory.CreateDirectory(Path.Join(_root, "node_modules", "dep", ".git"));
+        Directory.CreateDirectory(Path.Join(_root, "too", "deep", "c", ".git"));
 
         var found = await new FileSystemRepositoryScanner().FindRepositoriesAsync(_root, 2, Ct);
-        Assert.Equal([Path.Combine(_root, "a"), Path.Combine(_root, "group", "b")], found);
+        Assert.Equal([Path.Join(_root, "a"), Path.Join(_root, "group", "b")], found);
     }
 
     [Fact]
     public async Task OverviewSummarisesRepositoriesAndReportsMissingOnes()
     {
         var git = new GitCli();
-        var repo = Path.Combine(_root, "repo");
+        var repo = Path.Join(_root, "repo");
         Directory.CreateDirectory(repo);
         await git.RunAsync(repo, ["init", "--initial-branch=main"], Ct);
-        await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "x", Ct);
+        await File.WriteAllTextAsync(Path.Join(repo, "new.txt"), "x", Ct);
 
-        var missing = Path.Combine(_root, "missing");
+        var missing = Path.Join(_root, "missing");
         var useCase = new GetRepositoryOverviewsUseCase(new GitWorkingTree(git), new GitConflictResolver(git));
         var overviews = await useCase.ExecuteAsync(new GetRepositoryOverviews([repo, missing]), Ct);
 

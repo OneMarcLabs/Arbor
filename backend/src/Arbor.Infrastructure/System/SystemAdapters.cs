@@ -30,7 +30,7 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
     private static void Walk(DirectoryInfo directory, int depth, List<string> found, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (Path.Exists(Path.Combine(directory.FullName, ".git")))
+        if (Path.Exists(Path.Join(directory.FullName, ".git")))
         {
             found.Add(directory.FullName);
             return;
@@ -112,8 +112,10 @@ public sealed class GitCredentialStore(GitCli git, string workingDirectory) : IC
     private static string Describe(ServerUrl server, string username) => $"url={server.Value}\nusername={username}\n";
 }
 
-public sealed class GitLabTokenVerifier(HttpClient http) : ITokenVerifier
+public sealed class GitLabTokenVerifier(HttpClient http) : ITokenVerifier, IDisposable
 {
+    public void Dispose() => http.Dispose();
+
     public async Task<string> VerifyAsync(ServerUrl server, string token, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{server.Value}/api/v4/user");

@@ -62,7 +62,7 @@ public sealed class AccountTests : IDisposable
 
         Assert.Equal("jdoe", account.Username);
         Assert.Equal("secret-token", credentials.Secrets["https://gitlab.example.test|jdoe"]);
-        Assert.DoesNotContain("secret-token", await File.ReadAllTextAsync(Path.Combine(_root, "accounts.json"), Ct));
+        Assert.DoesNotContain("secret-token", await File.ReadAllTextAsync(Path.Join(_root, "accounts.json"), Ct));
     }
 
     [Fact]
@@ -94,7 +94,8 @@ public sealed class AccountTests : IDisposable
     public async Task VerifierSendsTokenAndReadsUsername()
     {
         var handler = new StubHandler(HttpStatusCode.OK, """{"username":"jdoe"}""");
-        var username = await new GitLabTokenVerifier(new HttpClient(handler)).VerifyAsync(new ServerUrl("https://gitlab.example.test"), "tok", Ct);
+        using var verifier = new GitLabTokenVerifier(new HttpClient(handler));
+        var username = await verifier.VerifyAsync(new ServerUrl("https://gitlab.example.test"), "tok", Ct);
 
         Assert.Equal("jdoe", username);
         Assert.Equal("https://gitlab.example.test/api/v4/user", handler.Request!.RequestUri!.ToString());
@@ -104,7 +105,7 @@ public sealed class AccountTests : IDisposable
     [Fact]
     public async Task VerifierExplainsRejectedTokens()
     {
-        var verifier = new GitLabTokenVerifier(new HttpClient(new StubHandler(HttpStatusCode.Unauthorized, "{}")));
+        using var verifier = new GitLabTokenVerifier(new HttpClient(new StubHandler(HttpStatusCode.Unauthorized, "{}")));
         var error = await Assert.ThrowsAsync<OperationFailedException>(() => verifier.VerifyAsync(new ServerUrl("https://h.example.test"), "tok", Ct));
         Assert.Contains("read_api", error.Message);
     }
@@ -114,7 +115,7 @@ public sealed class AccountTests : IDisposable
     {
         // A repository-local helper keeps this test away from the real keyring.
         var git = new GitCli();
-        var file = Path.Combine(_root, "credentials");
+        var file = Path.Join(_root, "credentials");
         await git.RunAsync(_root, ["init"], Ct);
         await git.RunAsync(_root, ["config", "--local", "--replace-all", "credential.helper", ""], Ct);
         await git.RunAsync(_root, ["config", "--local", "--add", "credential.helper", $"store --file={file}"], Ct);

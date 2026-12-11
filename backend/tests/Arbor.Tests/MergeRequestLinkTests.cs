@@ -62,13 +62,13 @@ public sealed class PushResultTests : IAsyncLifetime
     private static readonly CancellationToken Ct = CancellationToken.None;
     private readonly GitCli _git = new();
     private readonly string _root = Directory.CreateTempSubdirectory("arbor-push-").FullName;
-    private string Repo => Path.Combine(_root, "work");
-    private string Remote => Path.Combine(_root, "remote.git");
+    private string Repo => Path.Join(_root, "work");
+    private string Remote => Path.Join(_root, "remote.git");
 
     public async Task InitializeAsync()
     {
         await _git.RunAsync(_root, ["init", "--bare", "--initial-branch=main", Remote], Ct);
-        var hook = Path.Combine(Remote, "hooks", "post-receive");
+        var hook = Path.Join(Remote, "hooks", "post-receive");
         File.WriteAllText(hook, "#!/bin/sh\necho\necho 'To create a merge request for feat/x, visit:'\necho '  https://gitlab.example.test/acme/arbor/-/merge_requests/new?merge_request%5Bsource_branch%5D=feat%2Fx'\n");
         if (!OperatingSystem.IsWindows())
         {
@@ -101,7 +101,7 @@ public sealed class PushResultTests : IAsyncLifetime
     [Fact]
     public async Task PushWithoutAHintReturnsNoLink()
     {
-        File.Delete(Path.Combine(Remote, "hooks", "post-receive"));
+        File.Delete(Path.Join(Remote, "hooks", "post-receive"));
         var result = await new PushBranchUseCase(new GitRemoteManager(_git)).ExecuteAsync(new PushBranch(Repo, "origin", "feat/x", false, true), Ct);
         Assert.Equal(new PushResult(null, false), result);
     }

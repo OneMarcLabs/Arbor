@@ -146,7 +146,7 @@ public sealed class WorkspaceRulesTests : IDisposable
 
         var set = await new JsonRuleFileReader().ReadAsync(file, Ct);
 
-        Assert.Equal(Path.Combine(_root, "checkout"), set.Root);
+        Assert.Equal(Path.Join(_root, "checkout"), set.Root);
         Assert.Equal(["A/*", "B"], Assert.Single(set.Rules).Match);
         Assert.Equal(new UnmatchedTarget("Code", "Unsorted"), set.Unmatched);
     }
@@ -165,10 +165,10 @@ public sealed class WorkspaceRulesTests : IDisposable
     [Fact]
     public async Task PreviewWritesNothingAndApplyBuildsTheWorkspacesFromDisk()
     {
-        var checkout = Path.Combine(_root, "checkout");
+        var checkout = Path.Join(_root, "checkout");
         foreach (var repository in new[] { "Services/Billing/Billing CI", "Services/Billing/Domain/Billing Domain", "Services/Search/Search CI", "Docs/Guide", "Stray" })
         {
-            Directory.CreateDirectory(Path.Combine(checkout, repository, ".git"));
+            Directory.CreateDirectory(Path.Join(checkout, repository, ".git"));
         }
 
         var rules = Write("rules.json", """
@@ -180,14 +180,14 @@ public sealed class WorkspaceRulesTests : IDisposable
               ]
             }
             """);
-        var store = new JsonWorkspaceStore(new AppDataLocation(Path.Combine(_root, "data")));
+        var store = new JsonWorkspaceStore(new AppDataLocation(Path.Join(_root, "data")));
         var planner = new WorkspaceRulePlanner(new JsonRuleFileReader(), new FileSystemRepositoryScanner());
 
         var preview = await new PreviewWorkspaceRulesUseCase(planner, store).ExecuteAsync(new PreviewWorkspaceRules(rules), Ct);
 
         Assert.Empty(await store.GetAllAsync(Ct));
         Assert.Equal(5, preview.Found);
-        Assert.Equal([Path.Combine(checkout, "Stray")], preview.Unmatched);
+        Assert.Equal([Path.Join(checkout, "Stray")], preview.Unmatched);
         Assert.Equal(["Docs", "Code"], preview.Workspaces.Select(change => change.Name));
         Assert.All(preview.Workspaces, change => Assert.True(change.IsNew));
 
@@ -198,7 +198,7 @@ public sealed class WorkspaceRulesTests : IDisposable
         Assert.Equal(2, code.Groups[0].Repositories.Count);
         Assert.Equal(rules, code.RulesFile);
 
-        Directory.CreateDirectory(Path.Combine(checkout, "Services", "Search", "Search Domain", ".git"));
+        Directory.CreateDirectory(Path.Join(checkout, "Services", "Search", "Search Domain", ".git"));
         var again = await new ApplyWorkspaceRulesUseCase(planner, store).ExecuteAsync(new ApplyWorkspaceRules(rules), Ct);
         Assert.Equal(1, again.Workspaces.Single(change => change.Name == "Code").Added);
         var second = await store.GetAllAsync(Ct);
@@ -208,7 +208,7 @@ public sealed class WorkspaceRulesTests : IDisposable
 
     private string Write(string name, string content)
     {
-        var path = Path.Combine(_root, name);
+        var path = Path.Join(_root, name);
         File.WriteAllText(path, content);
         return path;
     }

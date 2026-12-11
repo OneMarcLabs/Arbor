@@ -27,7 +27,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
   await step('each row shows the folder of the repository, muted, under its name', async () => {
     const text = await row('gamma').locator('.repo-path').innerText()
     if (text !== path.dirname(gamma)) throw new Error(text)
-    const [color, muted] = await row('gamma').locator('.repo-path').evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.documentElement).getPropertyValue('--muted').trim()])
+    const color = await row('gamma').locator('.repo-path').evaluate((el) => getComputedStyle(el).color)
     if (!color) throw new Error('no color')
     const nameBox = await row('gamma').locator('.repo-name').boundingBox(), pathBox = await row('gamma').locator('.repo-path').boundingBox()
     if (pathBox.y <= nameBox.y) throw new Error('path is not below the name')
