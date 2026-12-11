@@ -69,6 +69,32 @@ public sealed class SettingsTests : IDisposable
         await Assert.ThrowsAsync<DomainException>(() => new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, url), Ct));
 
     [Fact]
+    public async Task FollowsTheInstalledBuildUntilAChannelIsChosen()
+    {
+        Assert.Null((await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct)).UpdateChannel);
+
+        await new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, UpdateChannel: " Develop "), Ct);
+        Assert.Equal("develop", (await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct)).UpdateChannel);
+
+        await new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, UpdateChannel: "latest"), Ct);
+        Assert.Equal("latest", (await Store.GetAsync(Ct)).UpdateChannel);
+
+        await new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, UpdateChannel: ""), Ct);
+        Assert.Null((await Store.GetAsync(Ct)).UpdateChannel);
+    }
+
+    [Fact]
+    public async Task RejectsAChannelItDoesNotKnow() =>
+        await Assert.ThrowsAsync<DomainException>(() => new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, UpdateChannel: "beta"), Ct));
+
+    [Fact]
+    public async Task IgnoresAnUnknownChannelInAHandEditedFile()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "settings.json"), """[{"batchConcurrency":6,"updateChannel":"nightly"}]""", Ct);
+        Assert.Null((await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct)).UpdateChannel);
+    }
+
+    [Fact]
     public async Task EnforcesTheMaximumOnAHandEditedFile()
     {
         await File.WriteAllTextAsync(Path.Combine(_root, "settings.json"), """[{"batchConcurrency":50}]""", Ct);

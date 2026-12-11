@@ -43,3 +43,15 @@ export function builtInFeedUrl(appUpdateYml: string | null): string | null {
   const match = appUpdateYml && /^url:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(appUpdateYml)
   return match ? match[1] : null
 }
+
+/**
+ * The feed of another channel, worked out from the feed this build was published with. On GitHub
+ * Releases, releases are read from the latest release and develop builds from the rolling
+ * "develop-channel" release. Anywhere else the channels are files side by side in one folder
+ * (latest.yml, develop.yml), so the address stays the same.
+ */
+export function feedUrlForChannel(builtInUrl: string | null, channel: string): string | null {
+  const github = builtInUrl && /^(https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/)(?:latest\/download|download\/[^/]+)\/$/.exec(builtInUrl)
+  if (!github) return builtInUrl
+  return channel === 'latest' ? `${github[1]}latest/download/` : `${github[1]}download/${channel}-channel/`
+}
