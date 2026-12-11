@@ -2,7 +2,7 @@
 
 **A Git client for platforms made of many repositories.** Arbor organises hundreds of repositories into workspaces and groups, shows the state of all of them at a glance and runs Git actions on as many as you select, safely.
 
-[![Latest release](https://img.shields.io/github/v/release/fmarcelinoPT/arbor)](https://github.com/fmarcelinoPT/arbor/releases/latest) [![CI](https://github.com/fmarcelinoPT/arbor/actions/workflows/ci.yml/badge.svg)](https://github.com/fmarcelinoPT/arbor/actions/workflows/ci.yml) [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/fmarcelino)
+[![Latest release](https://img.shields.io/github/v/release/OneMarcLabs/arbor)](https://github.com/OneMarcLabs/arbor/releases/latest) [![CI](https://github.com/OneMarcLabs/arbor/actions/workflows/ci.yml/badge.svg)](https://github.com/OneMarcLabs/arbor/actions/workflows/ci.yml) [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/fmarcelino)
 
 ![A workspace with its groups: branch, sync state and pending changes of every repository](docs/screenshots/workspaces.png)
 
@@ -76,14 +76,14 @@ An installed copy uses the same data folder as a copy run from source (see [Data
 
 ### Installing a release
 
-Releases are published on [GitHub Releases](https://github.com/fmarcelinoPT/arbor/releases). The update feeds `latest-linux.yml` and `latest.yml` of the latest release always name the newest packages, so the commands below install the latest version.
+Releases are published on [GitHub Releases](https://github.com/OneMarcLabs/arbor/releases). The update feeds `latest-linux.yml` and `latest.yml` of the latest release always name the newest packages, so the commands below install the latest version.
 
 Before installing, make sure Git is installed and, on Linux, Git Credential Manager (see [Git Credential Manager](#git-credential-manager)).
 
 **Linux, AppImage (recommended, updates itself):**
 
 ```bash
-base=https://github.com/fmarcelinoPT/arbor/releases/latest/download
+base=https://github.com/OneMarcLabs/arbor/releases/latest/download
 file=$(curl -fsSL "$base/latest-linux.yml" | sed -n 's/^path: //p')
 mkdir -p ~/Applications && curl -fL -o ~/Applications/Arbor.AppImage "$base/$file"
 chmod +x ~/Applications/Arbor.AppImage
@@ -95,7 +95,7 @@ On RHEL 9 the AppImage needs `sudo dnf install fuse-libs`; on Ubuntu, `sudo apt 
 **Linux, RHEL or Fedora package:**
 
 ```bash
-base=https://github.com/fmarcelinoPT/arbor/releases/latest/download
+base=https://github.com/OneMarcLabs/arbor/releases/latest/download
 version=$(curl -fsSL "$base/latest-linux.yml" | sed -n 's/^version: //p')
 sudo dnf install "$base/Arbor-$version-linux-x86_64.rpm"
 ```
@@ -103,7 +103,7 @@ sudo dnf install "$base/Arbor-$version-linux-x86_64.rpm"
 **Linux, Debian or Ubuntu package:**
 
 ```bash
-base=https://github.com/fmarcelinoPT/arbor/releases/latest/download
+base=https://github.com/OneMarcLabs/arbor/releases/latest/download
 version=$(curl -fsSL "$base/latest-linux.yml" | sed -n 's/^version: //p')
 curl -fLO "$base/Arbor-$version-linux-amd64.deb" && sudo apt install "./Arbor-$version-linux-amd64.deb"
 ```
@@ -113,7 +113,7 @@ The `.rpm` and `.deb` packages do not update themselves: run the same commands a
 **Windows (PowerShell, no administrator rights needed):**
 
 ```powershell
-$base = 'https://github.com/fmarcelinoPT/arbor/releases/latest/download'
+$base = 'https://github.com/OneMarcLabs/arbor/releases/latest/download'
 Invoke-WebRequest "$base/latest.yml" -OutFile "$env:TEMP\arbor-latest.yml"
 $file = ([regex]::Match((Get-Content "$env:TEMP\arbor-latest.yml" -Raw), '(?m)^path: (.+)$')).Groups[1].Value.Trim()
 Invoke-WebRequest "$base/$file" -OutFile "$env:TEMP\$file"

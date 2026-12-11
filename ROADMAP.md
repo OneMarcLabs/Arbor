@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Arbor is heading. This is a list of intentions, not of promises or dates: the order can change with what I learn from using it and from the issues people open. To propose something or to argue for a priority, open a [feature issue](https://github.com/fmarcelinoPT/arbor/issues/new/choose).
+Where Arbor is heading. This is a list of intentions, not of promises or dates: the order can change with what I learn from using it and from the issues people open. To propose something or to argue for a priority, open a [feature issue](https://github.com/OneMarcLabs/arbor/issues/new/choose).
 
 ## Next
 

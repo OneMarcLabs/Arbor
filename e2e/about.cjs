@@ -26,6 +26,8 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await page.getByRole('button', { name: 'About Arbor' }).click()
     const dialog = page.getByRole('dialog', { name: 'Arbor' })
     await dialog.waitFor()
+    // The version arrives from the main process a moment after the dialog opens.
+    await dialog.locator('.about-version', { hasText: /\d/ }).waitFor()
     const text = await dialog.innerText()
     for (const expected of ['Filipe Marcelino', 'Apache License 2.0', `Version ${require(`${ARBOR_APP}/package.json`).version}`]) if (!text.includes(expected)) throw new Error(`missing "${expected}" in: ${text}`)
     const loaded = await dialog.locator('img.about-icon').evaluate((img) => img.complete && img.naturalWidth > 0)
@@ -38,7 +40,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await dialog.getByRole('link', { name: 'Source code' }).click()
     await dialog.getByRole('link', { name: 'Support Arbor' }).click()
     const urls = await app.evaluate(() => globalThis.opened)
-    if (JSON.stringify(urls) !== JSON.stringify(['https://github.com/fmarcelinoPT/arbor', 'https://buymeacoffee.com/fmarcelino'])) throw new Error(`opened ${urls}`)
+    if (JSON.stringify(urls) !== JSON.stringify(['https://github.com/OneMarcLabs/arbor', 'https://buymeacoffee.com/fmarcelino'])) throw new Error(`opened ${urls}`)
     await dialog.waitFor()
   })
   await step('Escape closes the About dialog', async () => {

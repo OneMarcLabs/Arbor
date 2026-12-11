@@ -3,7 +3,7 @@ import icon from '@branding/icon.svg'
 import { api } from '../../api'
 
 const LICENSE_URL = 'https://www.apache.org/licenses/LICENSE-2.0'
-const PROJECT_URL = 'https://github.com/fmarcelinoPT/arbor'
+const PROJECT_URL = 'https://github.com/OneMarcLabs/arbor'
 const SUPPORT_URL = 'https://buymeacoffee.com/fmarcelino'
 
 /** A link that opens in the system browser instead of navigating the window. */
