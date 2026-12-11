@@ -2,6 +2,14 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## 0.0.9 - 2026-12-11
+
+### Changed
+
+- Arbor lives at [OneMarcLabs/arbor](https://github.com/OneMarcLabs/arbor) on GitHub, and this version reads its updates from there.
+- The README explains what Arbor is for and what makes it different, and there is a [roadmap](ROADMAP.md).
+- The `.rpm` and `.deb` packages are documented as updated by hand until there are package repositories.
+
 ## 0.0.8 - 2026-12-10
 
 ### Added
@@ -10,7 +18,7 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ### Changed
 
-- Arbor moved to [GitHub](https://github.com/fmarcelinoPT/arbor). Releases and develop builds are published on GitHub Releases, and installed copies read their updates from there. A copy installed from an earlier feed updates itself to this version one last time and follows GitHub from then on.
+- Arbor moved to [GitHub](https://github.com/OneMarcLabs/arbor). Releases and develop builds are published on GitHub Releases, and installed copies read their updates from there. A copy installed from an earlier feed updates itself to this version one last time and follows GitHub from then on.
 - The packages are built and published by GitHub Actions.
 
 ## 0.0.7 - 2026-12-10

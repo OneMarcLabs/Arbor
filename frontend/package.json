@@ -1,9 +1,9 @@
 {
   "name": "arbor",
   "productName": "Arbor",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "description": "A graphical Git client built on the Git CLI.",
-  "homepage": "https://github.com/fmarcelinoPT/arbor",
+  "homepage": "https://github.com/OneMarcLabs/arbor",
   "author": "Filipe Marcelino",
   "license": "Apache-2.0",
   "private": true,
