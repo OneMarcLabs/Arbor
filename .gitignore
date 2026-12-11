@@ -8,3 +8,5 @@ obj/
 frontend/resources/backend/
 frontend/build/backend/
 __pycache__/
+coverage/
+TestResults/
