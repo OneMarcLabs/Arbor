@@ -5,6 +5,7 @@ import { openMenu } from '../../components/Overlays'
 import { useRepository } from '../../stores/repository'
 import { useUi, type MenuItem } from '../../stores/ui'
 import { formatTime, shortHash } from './format'
+import { refLabel, splitRefs } from './refs'
 
 const ROW_HEIGHT = 30
 const LANE_WIDTH = 18
@@ -24,8 +25,19 @@ function Edge({ from, to, top }: { from: number; to: number; top: boolean }) {
 function RefChip({ name }: { name: string }) {
   const isHead = name.startsWith('HEAD')
   const isTag = name.startsWith('tag: ')
-  const label = name.replace('HEAD -> ', '').replace('tag: ', '')
+  const label = refLabel(name)
   return <span className={`chip ${isHead ? 'chip-head' : isTag ? 'chip-tag' : ''}`} title={label}>{label}</span>
+}
+
+/** One ref and a count of the others, so a commit with many branches and tags never cuts them off unseen. */
+function RefCell({ refs }: { refs: string[] }) {
+  const { shown, hidden } = splitRefs(refs)
+  return (
+    <span className="col-refs refs" title={refs.length > 1 ? refs.map(refLabel).join('\n') : undefined}>
+      {shown && <RefChip name={shown} />}
+      {hidden.length > 0 && <span className="chip chip-more">+{hidden.length}</span>}
+    </span>
+  )
 }
 
 function commitMenu(commit: Commit): MenuItem[] {
@@ -94,11 +106,7 @@ export function GraphView({ filter }: { filter: string }) {
               onClick={() => patch({ selectedHash: row.commit.hash, selectedFile: null, view: { kind: 'graph' } })}
               onContextMenu={(event) => openMenu(event, commitMenu(row.commit))}
             >
-              <span className="col-refs refs">
-                {row.commit.refs.map((name) => (
-                  <RefChip key={name} name={name} />
-                ))}
-              </span>
+              <RefCell refs={row.commit.refs} />
               <svg width={graphWidth} height={ROW_HEIGHT} className="lanes">
                 {row.topEdges.map((edge, i) => (
                   <Edge key={`t${i}`} from={edge.fromLane} to={edge.toLane} top />
