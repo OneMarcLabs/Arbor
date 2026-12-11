@@ -62,7 +62,7 @@ public sealed class BatchTests : IAsyncLifetime
     {
         _clean = await CreateClone("clean");
         _dirty = await CreateClone("dirty");
-        await File.WriteAllTextAsync(Path.Combine(_dirty, "f.txt"), "local edit\n", Ct);
+        await File.WriteAllTextAsync(Path.Join(_dirty, "f.txt"), "local edit\n", Ct);
     }
 
     public Task DisposeAsync()
@@ -80,15 +80,15 @@ public sealed class BatchTests : IAsyncLifetime
 
     private async Task<string> CreateClone(string name)
     {
-        var bare = Path.Combine(_root, $"{name}.git");
-        var seed = Path.Combine(_root, $"{name}-seed");
-        var clone = Path.Combine(_root, name);
+        var bare = Path.Join(_root, $"{name}.git");
+        var seed = Path.Join(_root, $"{name}-seed");
+        var clone = Path.Join(_root, name);
         Directory.CreateDirectory(bare);
         Directory.CreateDirectory(seed);
         await _git.RunAsync(bare, ["init", "--bare", "--initial-branch=main"], Ct);
         await _git.RunAsync(seed, ["init", "--initial-branch=main"], Ct);
         await Configure(seed);
-        await File.WriteAllTextAsync(Path.Combine(seed, "f.txt"), "base\n", Ct);
+        await File.WriteAllTextAsync(Path.Join(seed, "f.txt"), "base\n", Ct);
         await _git.RunAsync(seed, ["add", "."], Ct);
         await _git.RunAsync(seed, ["commit", "-m", "base"], Ct);
         await _git.RunAsync(seed, ["push", bare, "main"], Ct);
@@ -99,11 +99,11 @@ public sealed class BatchTests : IAsyncLifetime
 
     private async Task<string> AddUpstreamCommit(string name)
     {
-        var seed = Path.Combine(_root, $"{name}-seed");
-        await File.WriteAllTextAsync(Path.Combine(seed, "g.txt"), "upstream\n", Ct);
+        var seed = Path.Join(_root, $"{name}-seed");
+        await File.WriteAllTextAsync(Path.Join(seed, "g.txt"), "upstream\n", Ct);
         await _git.RunAsync(seed, ["add", "."], Ct);
         await _git.RunAsync(seed, ["commit", "-m", "upstream"], Ct);
-        await _git.RunAsync(seed, ["push", Path.Combine(_root, $"{name}.git"), "main"], Ct);
+        await _git.RunAsync(seed, ["push", Path.Join(_root, $"{name}.git"), "main"], Ct);
         return seed;
     }
 
@@ -127,10 +127,10 @@ public sealed class BatchTests : IAsyncLifetime
         var results = await Run(BatchAction.Pull);
 
         Assert.Equal(BatchItemState.Succeeded, results[0].State);
-        Assert.True(File.Exists(Path.Combine(_clean, "g.txt")));
+        Assert.True(File.Exists(Path.Join(_clean, "g.txt")));
         Assert.Equal(BatchItemState.Skipped, results[1].State);
         Assert.Contains("uncommitted", results[1].Message);
-        Assert.False(File.Exists(Path.Combine(_dirty, "g.txt")));
+        Assert.False(File.Exists(Path.Join(_dirty, "g.txt")));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class BatchTests : IAsyncLifetime
 
         Assert.True(plan[0].Run);
         Assert.False(plan[1].Run);
-        Assert.False(File.Exists(Path.Combine(_clean, "g.txt")));
+        Assert.False(File.Exists(Path.Join(_clean, "g.txt")));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class BatchTests : IAsyncLifetime
     [Fact]
     public async Task OneFailureDoesNotStopTheOthers()
     {
-        var missing = Path.Combine(_root, "missing");
+        var missing = Path.Join(_root, "missing");
         var results = await new RunBatchUseCase(Operations, Reader, _sink, DefaultSettings).ExecuteAsync(new RunBatch("b2", [missing, _clean], BatchAction.Fetch, null), Ct);
 
         Assert.Equal(BatchItemState.Failed, results[0].State);
@@ -173,7 +173,7 @@ public sealed class BatchTests : IAsyncLifetime
 
         Assert.All(results, result => Assert.Equal(BatchItemState.Succeeded, result.State));
         Assert.Equal("feature/x", (await new GitWorkingTree(_git).StatusAsync(_dirty, Ct)).Head);
-        Assert.Equal("local edit\n", await File.ReadAllTextAsync(Path.Combine(_dirty, "f.txt"), Ct));
+        Assert.Equal("local edit\n", await File.ReadAllTextAsync(Path.Join(_dirty, "f.txt"), Ct));
     }
 
     [Fact]
@@ -182,12 +182,12 @@ public sealed class BatchTests : IAsyncLifetime
         var stash = await Run(BatchAction.Stash);
         Assert.Equal(BatchItemState.Skipped, stash[0].State);
         Assert.Equal(BatchItemState.Succeeded, stash[1].State);
-        Assert.Equal("base\n", await File.ReadAllTextAsync(Path.Combine(_dirty, "f.txt"), Ct));
+        Assert.Equal("base\n", await File.ReadAllTextAsync(Path.Join(_dirty, "f.txt"), Ct));
 
         var pop = await Run(BatchAction.StashPop);
         Assert.Equal(BatchItemState.Skipped, pop[0].State);
         Assert.Equal(BatchItemState.Succeeded, pop[1].State);
-        Assert.Equal("local edit\n", await File.ReadAllTextAsync(Path.Combine(_dirty, "f.txt"), Ct));
+        Assert.Equal("local edit\n", await File.ReadAllTextAsync(Path.Join(_dirty, "f.txt"), Ct));
     }
 
     [Fact]

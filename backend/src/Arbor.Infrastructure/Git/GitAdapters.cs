@@ -105,7 +105,8 @@ public sealed class GitConflictResolver(GitCli git) : IConflictResolver
         string[] names = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
         var output = await git.RunAsync(repo, ["rev-parse", .. names.SelectMany(name => new[] { "--git-path", name })], ct);
         var paths = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        bool Present(int index) => Path.Exists(Path.Combine(repo, paths[index]));
+        // Git answers with a path relative to the repository, or an absolute one inside a linked worktree.
+        bool Present(int index) => Path.Exists(Path.GetFullPath(paths[index], repo));
 
         if (Present(0) || Present(1)) return OperationKind.Rebase;
         if (Present(2)) return OperationKind.Merge;

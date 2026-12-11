@@ -29,8 +29,8 @@ public sealed class GitAdapterTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private void Write(string name, string content) => File.WriteAllText(Path.Combine(_repo, name), content);
-    private string Read(string name) => File.ReadAllText(Path.Combine(_repo, name));
+    private void Write(string name, string content) => File.WriteAllText(Path.Join(_repo, name), content);
+    private string Read(string name) => File.ReadAllText(Path.Join(_repo, name));
 
     private async Task CommitFile(string name, string content, string message)
     {
