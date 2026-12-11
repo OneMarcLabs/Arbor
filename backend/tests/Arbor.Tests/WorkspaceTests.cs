@@ -86,6 +86,48 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task ScannerFindsInitialisedSubmodulesDeclaredInGitmodules()
+    {
+        var super = Path.Join(_root, "platform");
+        Directory.CreateDirectory(Path.Join(super, ".git", "modules", "core"));
+        await File.WriteAllTextAsync(Path.Join(super, ".gitmodules"), """
+            [submodule "core"]
+            	path = core
+            	url = ../core.git
+            	branch = main
+            [submodule "web/app"]
+            	path = web/app
+            	url = ../app.git
+            [submodule "missing"]
+            	path = missing
+            	url = ../missing.git
+            """, Ct);
+        Directory.CreateDirectory(Path.Join(super, "core"));
+        await File.WriteAllTextAsync(Path.Join(super, "core", ".git"), "gitdir: ../.git/modules/core", Ct);
+        await File.WriteAllTextAsync(Path.Join(super, "core", ".gitmodules"), "[submodule \"inner\"]\n\tpath = inner\n", Ct);
+        Directory.CreateDirectory(Path.Join(super, "core", "inner"));
+        await File.WriteAllTextAsync(Path.Join(super, "core", "inner", ".git"), "gitdir: ../../.git/modules/core/modules/inner", Ct);
+        Directory.CreateDirectory(Path.Join(super, "web", "app"));
+        await File.WriteAllTextAsync(Path.Join(super, "web", "app", ".git"), "gitdir: ../../.git/modules/web/app", Ct);
+        Directory.CreateDirectory(Path.Join(super, "missing"));
+        Directory.CreateDirectory(Path.Join(super, "stray", ".git"));
+
+        var found = await new FileSystemRepositoryScanner().FindRepositoriesAsync(_root, 2, Ct);
+
+        Assert.Equal(
+            [super, Path.Join(super, "core"), Path.Join(super, "core", "inner"), Path.Join(super, "web", "app")],
+            found);
+    }
+
+    [Fact]
+    public void GitmodulePathsAreReadFromPathKeysOnly()
+    {
+        var paths = FileSystemRepositoryScanner.ParseGitmodulePaths(
+            ["[submodule \"a\"]", "\tpath = a", "\turl = x/path.git", "# path = commented", "  PATH=\"b c\"  ", "\tbranch = develop"]);
+        Assert.Equal(["a", "b c"], paths);
+    }
+
+    [Fact]
     public async Task OverviewSummarisesRepositoriesAndReportsMissingOnes()
     {
         var git = new GitCli();
