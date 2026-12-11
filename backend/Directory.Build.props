@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.0.11</Version>
+    <Version>0.0.12</Version>
     <Authors>Filipe Marcelino</Authors>
     <Copyright>Copyright 2026 Filipe Marcelino</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
