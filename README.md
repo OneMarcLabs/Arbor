@@ -1,18 +1,43 @@
 # Arbor
 
-A dark-first graphical Git client with multi-repository workspaces and batch actions. The frontend is Electron and React; the backend is .NET 10.
+**A Git client for platforms made of many repositories.** Arbor organises hundreds of repositories into workspaces and groups, shows the state of all of them at a glance and runs Git actions on as many as you select, safely.
 
-## Platform support
+[![Latest release](https://img.shields.io/github/v/release/fmarcelinoPT/arbor)](https://github.com/fmarcelinoPT/arbor/releases/latest) [![CI](https://github.com/fmarcelinoPT/arbor/actions/workflows/ci.yml/badge.svg)](https://github.com/fmarcelinoPT/arbor/actions/workflows/ci.yml) [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/fmarcelino)
+
+![A workspace with its groups: branch, sync state and pending changes of every repository](docs/screenshots/workspaces.png)
+
+## Why Arbor
+
+Most Git clients are built around one repository at a time, and they are good at it. My daily work is different: a platform split into several hundred repositories, where one component is a handful of repositories (one per layer) and a single change often touches several of them. The questions I ask every morning are not about one repository:
+
+- Which repositories are behind, and which have work I have not pushed?
+- What branch is each repository of this component on?
+- Can I pull all of them now without breaking the ones I am working on?
+
+Answering that with a one-repository client means opening tabs one by one; answering it with shell loops means losing the overview. Arbor is the tool I wanted in between: the overview of a whole platform, the safety of a graphical client and, when one repository needs attention, a full client for it one click away.
+
+## What makes it different
+
+- **Workspaces and groups.** A workspace is a set of repositories, organised in groups that mirror how the platform is built: one group per service, one for documentation, one for tools. Each row shows the branch, how far it is ahead or behind, and the pending changes; filters cut the list to what is behind, ahead, changed or failing.
+- **Batch actions that are safe by default.** Fetch, pull, push, switch branch, create a branch, stash and pop on every repository you select. Every batch shows a preview first and checks each repository again just before running: pull is fast-forward only, nothing is force pushed, and repositories with uncommitted work are skipped where the action would be risky.
+- **Workspace rules.** A small rules file describes how the folders of a checkout map to workspaces and groups. Apply it and hundreds of repositories are organised in one step; apply it again when repositories are added. The file is plain JSON, so a team can version it and share one layout. See [Workspace rules](#workspace-rules).
+- **A full client for each repository.** Commit graph, staging by file or by hunk, branches, tags, stashes, worktrees, merge conflicts, the reflog and an integrated terminal, with **Open in VS Code** and **Open in the browser** next to them.
+- **From commit to merge request.** After a commit, Arbor offers to push and to open the merge request on the server's own page, using the link GitLab or GitHub returns. See [Merge requests](#merge-requests).
+- **Built on the Git you already have.** Arbor runs the Git CLI, so hooks, configuration, credentials and SSH agents behave exactly as in a terminal, and tokens are stored by Git Credential Manager, never by Arbor.
+
+| Batch preview | One repository |
+|---|---|
+| ![The preview of a batch pull: which repositories will run and which are skipped, with the reason](docs/screenshots/batch.png) | ![The commit graph, branches, tags and pending changes of one repository](docs/screenshots/repository.png) |
+
+## Status
+
+Arbor is young: it is what I use every day on Linux, and it is still below 1.0. Bugs are expected and the plans are in the [roadmap](ROADMAP.md). Changes between versions are in the [changelog](CHANGELOG.md), and bug reports, ideas and code are welcome: see [contributing](CONTRIBUTING.md).
 
 | Platform | Status |
 |---|---|
 | Linux | Built and tested (RHEL 9, x64) |
-| macOS | Expected to work, not tested yet |
-| Windows | Installer built and checked for content, not tested on a Windows machine yet |
-
-Changes between versions are listed in the [changelog](CHANGELOG.md). Bug reports, ideas and code are welcome: see [contributing](CONTRIBUTING.md).
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/fmarcelino)
+| Windows | Installer built by every release, not tested on a Windows machine yet |
+| macOS | Not packaged yet; expected to work from source, not tested |
 
 ## Install
 
@@ -21,11 +46,11 @@ Release packages bundle the .NET backend, so the only requirement on the target 
 | Package | Platform | Updates |
 |---|---|---|
 | `Arbor-<version>-linux-x86_64.AppImage` | Any x64 Linux. Needs FUSE 2 (`fuse-libs` on RHEL, `libfuse2` on Ubuntu) | Updates itself |
-| `Arbor-<version>-linux-x86_64.rpm` | RHEL, Fedora | Through the package manager |
-| `Arbor-<version>-linux-amd64.deb` | Debian, Ubuntu | Through the package manager |
+| `Arbor-<version>-linux-x86_64.rpm` | RHEL, Fedora | By hand: install the new package |
+| `Arbor-<version>-linux-amd64.deb` | Debian, Ubuntu | By hand: install the new package |
 | `Arbor-<version>-win-x64.exe` | Windows 10 and 11, x64. Installs per user, no administrator rights needed | Updates itself |
 
-The installers are not code signed, so Windows SmartScreen asks for confirmation the first time.
+There is no `dnf` or `apt` repository for Arbor yet, so the package manager installs the `.rpm` and `.deb` files but does not find new versions by itself; package repositories are on the [roadmap](ROADMAP.md). The installers are not code signed, so Windows SmartScreen asks for confirmation the first time.
 
 Copies that update themselves check the release feed once at startup, download a newer version in the background and install it when Arbor closes. Set `ARBOR_DISABLE_UPDATES=1` to turn this off. To use another feed, for example a mirror, set **Update feed** in Settings: it replaces the feed the build was published with, keeps the build's channel (`latest` for releases, `develop` for develop builds) and applies as soon as it is saved. Leave it empty to go back to the built-in feed.
 
