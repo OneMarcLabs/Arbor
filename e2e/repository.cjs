@@ -1,6 +1,7 @@
 // Drives the built Arbor app against a sample repository.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -15,13 +16,14 @@ async function step(name, work) {
     await work()
     results.push(`PASS ${name}`)
   } catch (error) {
+    await failShot(name)
     results.push(`FAIL ${name}: ${error.message.split('\n').slice(0, 3).join(' ')}`)
   }
 }
 
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP, `--repo=${repo}`], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const consoleErrors = []
   page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()))
   page.on('pageerror', (error) => consoleErrors.push(String(error)))
@@ -100,13 +102,13 @@ async function step(name, work) {
 
   await step('terminal runs a command in the repository', async () => {
     await page.locator('.toolbar button', { hasText: 'Terminal' }).click()
-    await page.waitForSelector('.xterm')
-    // Type only once the shell has printed its prompt, then wait for the file instead of sleeping.
-    await page.waitForFunction(() => (document.querySelector('.xterm-rows')?.textContent ?? '').trim().length > 0, null, { timeout: 15000 })
+    // Type only once the shell has answered, which the terminal marks on its element; reading the
+    // prompt from the page depends on how xterm renders. Then wait for the file instead of sleeping.
+    await page.locator('.terminal[data-ready]').waitFor({ timeout: 30000 })
     await page.locator('.xterm').click()
     await page.keyboard.type('touch from-terminal.marker\n')
     const marker = path.join(repo, 'from-terminal.marker')
-    for (let waited = 0; !fs.existsSync(marker) && waited < 10000; waited += 250) await page.waitForTimeout(250)
+    await until(() => fs.existsSync(marker), 'the command to run in the terminal', { timeout: 20000 })
     await shot('5-terminal')
     git('ls-files', '--error-unmatch', '--others', 'from-terminal.marker')
   })

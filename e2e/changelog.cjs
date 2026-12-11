@@ -1,13 +1,14 @@
 // The version in the status bar opens the bundled changelog, with the installed release highlighted.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, failShot } = require('./support.cjs')
 const [repo, shots] = process.argv.slice(2)
 const version = require(`${ARBOR_APP}/package.json`).version
 const results = []
-const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { await failShot(name); results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP, `--repo=${repo}`], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))

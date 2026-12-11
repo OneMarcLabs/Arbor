@@ -2,6 +2,16 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Updates download only what changed between two versions instead of the whole package. It takes effect on updates made from this version on.
+
+### Changed
+
+- The end-to-end suites wait for the state they check instead of a fixed time, and a failed step keeps a screenshot.
+
 ## 0.0.11 - 2026-12-11
 
 ### Changed

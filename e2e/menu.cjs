@@ -1,6 +1,7 @@
 // Repository context menu: single and multiple selection, scrolling group submenu, hover highlight.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const [repos, dataDir, shots] = process.argv.slice(2)
@@ -12,10 +13,10 @@ const stored = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'workspaces.j
 const groupOf = (repo) => stored().find((g) => g.repositories.includes(repo))?.name
 
 const results = []
-const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { await failShot(name); results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -48,8 +49,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await sub.locator('input').fill('07')
     await sub.locator('input').press('Enter')
     await menu.waitFor({ state: 'detached' })
-    await page.waitForTimeout(500)
-    if (groupOf(alpha) !== 'Services - Component 07') throw new Error(`alpha is in ${groupOf(alpha)}`)
+    await until(() => groupOf(alpha) === 'Services - Component 07', 'alpha in Component 07').catch(() => { throw new Error(`alpha is in ${groupOf(alpha)}`) })
   })
   await step('a right click on a repository outside the selection acts on it alone', async () => {
     await row('beta').locator('input[type=checkbox]').click()
@@ -75,8 +75,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await row('gamma').click({ button: 'right' })
     await item('Move 2 repositories to group').hover()
     await page.locator('ul.menu.menu-scroll li[role=menuitem]', { hasText: 'Services - Component 12' }).click()
-    await page.waitForTimeout(500)
-    if (groupOf(beta) !== 'Services - Component 12' || groupOf(gamma) !== 'Services - Component 12') throw new Error(`${groupOf(beta)} / ${groupOf(gamma)}`)
+    await until(() => groupOf(beta) === 'Services - Component 12' && groupOf(gamma) === 'Services - Component 12', 'both in Component 12').catch(() => { throw new Error(`${groupOf(beta)} / ${groupOf(gamma)}`) })
   })
   await step('the menu stays inside the window near the right edge', async () => {
     await row('alpha').scrollIntoViewIfNeeded()

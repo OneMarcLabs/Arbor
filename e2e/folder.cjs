@@ -1,16 +1,17 @@
 // Workspace rows show the folder of each repository and open it in the file manager.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const [repos, dataDir, shots] = process.argv.slice(2)
 const alpha = path.join(repos, 'alpha'), gamma = path.join(repos, 'nested', 'gamma')
 fs.writeFileSync(path.join(dataDir, 'workspaces.json'), JSON.stringify([{ id: 'w1', name: 'Platform', groups: [{ id: 'g0', name: 'Core', repositories: [alpha, gamma] }], rulesFile: null }]))
 const results = []
-const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { await failShot(name); results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -70,8 +71,8 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await page.keyboard.press('Control+k')
     await page.keyboard.type('file manager')
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(300)
-    const paths = await opened()
+    const paths = []
+    await until(async () => paths.push(...(await opened())) >= 2, 'the folder to open twice').catch(() => {})
     if (JSON.stringify(paths) !== JSON.stringify([gamma, gamma])) throw new Error(JSON.stringify(paths))
   })
   await step('missing folders and files are refused', async () => {
