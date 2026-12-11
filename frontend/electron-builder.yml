@@ -1,7 +1,7 @@
 # Packaging for Linux and Windows. The backend is published per platform into
 # build/backend/<os>-<arch> (npm run build:backend:linux / build:backend:win) and
 # shipped as a self-contained executable, so users need no .NET runtime.
-appId: io.github.fmarcelinopt.arbor
+appId: io.github.onemarclabs.arbor
 productName: Arbor
 copyright: Copyright 2026 Filipe Marcelino
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
