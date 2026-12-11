@@ -253,6 +253,7 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .setting + .setting { margin-top: 14px; }
 .setting input { width: 110px; margin-top: 4px; }
 .setting input[type="url"] { width: 100%; }
+.setting select { width: 160px; margin-top: 4px; }
 .setting-check { flex-direction: row; align-items: flex-start; gap: 8px; }
 .setting-check input { width: auto; margin-top: 2px; }
 .setting-check span { display: flex; flex-direction: column; gap: 4px; }

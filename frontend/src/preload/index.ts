@@ -16,7 +16,7 @@ const api = {
   copy: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
   appVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
   updateInfo: (): Promise<{ active: boolean; channel: string; builtInUrl: string | null }> => ipcRenderer.invoke('updates:info'),
-  applyUpdateFeed: (customFeedUrl: string | null): Promise<void> => ipcRenderer.invoke('updates:apply', customFeedUrl),
+  applyUpdateFeed: (customFeedUrl: string | null, channel: string | null): Promise<void> => ipcRenderer.invoke('updates:apply', customFeedUrl, channel),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('external:open', url),
   onBatchProgress: (listener: (progress: unknown) => void) => subscribe('batch:progress', listener),
   onBackendExit: (listener: (detail: string) => void) => subscribe('backend:exit', listener),

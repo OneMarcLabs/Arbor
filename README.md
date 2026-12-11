@@ -52,7 +52,12 @@ Release packages bundle the .NET backend, so the only requirement on the target 
 
 There is no `dnf` or `apt` repository for Arbor yet, so the package manager installs the `.rpm` and `.deb` files but does not find new versions by itself; package repositories are on the [roadmap](ROADMAP.md). The installers are not code signed, so Windows SmartScreen asks for confirmation the first time.
 
-Copies that update themselves check the release feed once at startup, download a newer version in the background and install it when Arbor closes. Set `ARBOR_DISABLE_UPDATES=1` to turn this off. To use another feed, for example a mirror, set **Update feed** in Settings: it replaces the feed the build was published with, keeps the build's channel (`latest` for releases, `develop` for develop builds) and applies as soon as it is saved. Leave it empty to go back to the built-in feed.
+Copies that update themselves check the release feed once at startup, download a newer version in the background and install it when Arbor closes. Set `ARBOR_DISABLE_UPDATES=1` to turn this off. Two settings control where updates come from:
+
+- **Update channel**: **Stable** follows the releases, and **Develop** follows the build of every change merged into `develop`, which comes first and may be unstable. A copy starts on the channel it was installed from. Arbor never installs an older version, so a develop build that moves back to Stable stays as it is until the next release.
+- **Update feed**: an address that replaces the feed the build was published with, for example a mirror. It is used for either channel, and leaving it empty goes back to the built-in feed.
+
+Both apply as soon as they are saved.
 
 ### Running an installed copy
 
