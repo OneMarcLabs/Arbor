@@ -2,6 +2,12 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- The integrated terminal no longer opens blank now and then: the first output of the shell could arrive before the terminal was ready to show it.
+
 ## 0.0.12 - 2026-12-11
 
 ### Fixed

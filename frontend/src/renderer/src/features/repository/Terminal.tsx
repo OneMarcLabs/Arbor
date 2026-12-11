@@ -22,11 +22,17 @@ export function Terminal({ cwd }: { cwd: string }) {
 
     let id: number | null = null
     let disposed = false
-    const removeListener = api.terminal.onData((source, data) => {
-      if (source !== id) return
+    // The shell can print its prompt before the answer with the terminal's id arrives. That
+    // output is kept until the id is known, or the terminal would open blank.
+    let early: [number, string][] | null = []
+    const show = (data: string) => {
       terminal.write(data)
       // The shell has answered: from here on, what is typed reaches a prompt.
       if (host.current) host.current.dataset.ready = ''
+    }
+    const removeListener = api.terminal.onData((source, data) => {
+      if (early) early.push([source, data])
+      else if (source === id) show(data)
     })
     const input = terminal.onData((data) => {
       if (id !== null) api.terminal.input(id, data)
@@ -34,6 +40,8 @@ export function Terminal({ cwd }: { cwd: string }) {
     void api.terminal.create(cwd).then((created) => {
       if (disposed) return api.terminal.kill(created)
       id = created
+      for (const [source, data] of early ?? []) if (source === created) show(data)
+      early = null
       api.terminal.resize(created, terminal.cols, terminal.rows)
     })
 
