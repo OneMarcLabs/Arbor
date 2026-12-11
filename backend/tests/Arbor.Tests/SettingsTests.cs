@@ -31,7 +31,7 @@ public sealed class SettingsTests : IDisposable
     [Fact]
     public async Task ASettingsFileFromAnOlderVersionStillOffersMergeRequests()
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "settings.json"), "[ { \"batchConcurrency\": 4 } ]");
+        await File.WriteAllTextAsync(Path.Join(_root, "settings.json"), "[ { \"batchConcurrency\": 4 } ]");
         var settings = await Store.GetAsync(Ct);
         Assert.Equal(4, settings.BatchConcurrency);
         Assert.True(settings.OfferMergeRequest);
@@ -90,14 +90,14 @@ public sealed class SettingsTests : IDisposable
     [Fact]
     public async Task IgnoresAnUnknownChannelInAHandEditedFile()
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "settings.json"), """[{"batchConcurrency":6,"updateChannel":"nightly"}]""", Ct);
+        await File.WriteAllTextAsync(Path.Join(_root, "settings.json"), """[{"batchConcurrency":6,"updateChannel":"nightly"}]""", Ct);
         Assert.Null((await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct)).UpdateChannel);
     }
 
     [Fact]
     public async Task EnforcesTheMaximumOnAHandEditedFile()
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "settings.json"), """[{"batchConcurrency":50}]""", Ct);
+        await File.WriteAllTextAsync(Path.Join(_root, "settings.json"), """[{"batchConcurrency":50}]""", Ct);
         Assert.Equal(12, (await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct)).BatchConcurrency);
     }
 }

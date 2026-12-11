@@ -66,9 +66,8 @@ public sealed class RuleBook
             foreach (var pattern in rule.Match)
             {
                 var (regex, captures) = ToRegex(pattern, label);
-                foreach (Match placeholder in Placeholder.Matches(rule.Group))
+                foreach (var number in Placeholder.Matches(rule.Group).Select(placeholder => int.Parse(placeholder.Groups[1].Value)))
                 {
-                    var number = int.Parse(placeholder.Groups[1].Value);
                     if (number < 1 || number > captures)
                     {
                         throw new DomainException($"{label}: the group uses {{{number}}}, but \"{pattern}\" has {captures} \"*\".");

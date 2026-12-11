@@ -2,6 +2,13 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## 0.0.11 - 2026-12-11
+
+### Changed
+
+- A newer `minimatch` in the build tools, with fixes for the vulnerabilities reported in it.
+- Small reliability fixes reported by code scanning; an operation in progress is now found by an explicit path in linked worktrees.
+
 ## 0.0.10 - 2026-12-11
 
 ### Added
