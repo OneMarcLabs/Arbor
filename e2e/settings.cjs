@@ -1,14 +1,15 @@
 // Settings: the update channel and the update feed validate, save, clear and survive a restart.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, failShot } = require('./support.cjs')
 const fs = require('node:fs')
 const [repo, dataDir, shots] = process.argv.slice(2)
 const results = []
-const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
+const step = async (name, work) => { try { await work(); results.push(`PASS ${name}`) } catch (e) { await failShot(name); results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`) } }
 const stored = () => JSON.parse(fs.readFileSync(`${dataDir}/settings.json`, 'utf8'))[0]
 const launch = async () => {
   const app = await _electron.launch({ args: [ARBOR_APP, `--repo=${repo}`], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   page.setDefaultTimeout(8000)
   await page.waitForSelector('.row')
   await page.getByRole('button', { name: /Settings/ }).click()

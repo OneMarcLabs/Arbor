@@ -35,6 +35,7 @@ npmRebuild: false
 publish:
   provider: generic
   url: ${env.ARBOR_UPDATE_URL}
+  useMultipleRangeRequest: false
 
 linux:
   target:

@@ -23,7 +23,10 @@ export function Terminal({ cwd }: { cwd: string }) {
     let id: number | null = null
     let disposed = false
     const removeListener = api.terminal.onData((source, data) => {
-      if (source === id) terminal.write(data)
+      if (source !== id) return
+      terminal.write(data)
+      // The shell has answered: from here on, what is typed reaches a prompt.
+      if (host.current) host.current.dataset.ready = ''
     })
     const input = terminal.onData((data) => {
       if (id !== null) api.terminal.input(id, data)

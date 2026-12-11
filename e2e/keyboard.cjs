@@ -1,6 +1,7 @@
 // Verifies tree indentation, whole-row clicks and keyboard navigation in a workspace.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, until, failShot } = require('./support.cjs')
 const fs = require('fs')
 const path = require('path')
 
@@ -13,19 +14,20 @@ fs.writeFileSync(path.join(dataDir, 'workspaces.json'), JSON.stringify([{ id: 'w
 
 let failures = 0
 async function step(name, work) {
-  try { await work(); console.log(`PASS ${name}`) } catch (error) { failures++; console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`) }
+  try { await work(); console.log(`PASS ${name}`) } catch (error) { failures++; await failShot(name); console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`) }
 }
 const expectEqual = (actual, expected, what) => { if (actual !== expected) throw new Error(`${what}: expected ${expected}, got ${actual}`) }
 
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(10000)
   await page.setViewportSize({ width: 1300, height: 700 }).catch(() => {})
   await page.waitForSelector('.repo-row')
-  await page.waitForTimeout(800)
+  // Every repository of the workspace is listed before the keys are tried.
+  await until(async () => (await page.locator('.repo-row').count()) >= 3, 'the repositories to be listed')
 
   const list = page.locator('.groups')
   const row = (name) => page.locator('.repo-row', { hasText: name })
@@ -128,13 +130,12 @@ const expectEqual = (actual, expected, what) => { if (actual !== expected) throw
     await page.screenshot({ path: path.join(shots, 'keys-light.png') })
     await page.locator('.tab', { hasText: 'beta' }).click()
     await page.locator('.tool', { hasText: 'Terminal' }).click()
-    await page.waitForSelector('.xterm')
-    await page.waitForTimeout(800)
-    const background = await page.evaluate(() => getComputedStyle(document.querySelector('.xterm-viewport')).backgroundColor)
-    expectEqual(background, 'rgb(248, 248, 248)', 'terminal background')
+    await page.waitForSelector('.xterm-viewport')
+    const background = () => page.evaluate(() => getComputedStyle(document.querySelector('.xterm-viewport')).backgroundColor)
+    await until(async () => (await background()) === 'rgb(248, 248, 248)', 'the light terminal background').catch(async () => expectEqual(await background(), 'rgb(248, 248, 248)', 'terminal background'))
     await page.screenshot({ path: path.join(shots, 'keys-light-repo.png') })
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
-    await page.waitForTimeout(300)
+    await until(async () => (await background()) !== 'rgb(248, 248, 248)', 'the dark terminal background')
     await page.screenshot({ path: path.join(shots, 'keys-dark-repo.png') })
   })
 

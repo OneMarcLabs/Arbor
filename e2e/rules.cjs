@@ -1,6 +1,7 @@
 // Verifies applying, re-applying and rejecting workspace rules files from the UI.
 const ARBOR_APP = require('node:path').resolve(__dirname, '..', 'frontend')
 const { _electron } = require('playwright')
+const { track, failShot } = require('./support.cjs')
 const fs = require('fs')
 const path = require('path')
 const { execFileSync } = require('child_process')
@@ -19,13 +20,13 @@ fs.writeFileSync(broken, '{ "root": "/tmp", "rules": [ { "match": "*", "workspac
 
 let failures = 0
 async function step(name, work) {
-  try { await work(); console.log(`PASS ${name}`) } catch (error) { failures++; console.log(`FAIL ${name}: ${error.message.slice(0, 400)}`) }
+  try { await work(); console.log(`PASS ${name}`) } catch (error) { failures++; await failShot(name); console.log(`FAIL ${name}: ${error.message.slice(0, 400)}`) }
 }
 const expectEqual = (actual, expected, what) => { if (actual !== expected) throw new Error(`${what}: expected ${expected}, got ${actual}`) }
 
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
-  const page = await app.firstWindow()
+  const page = track(await app.firstWindow())
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   page.setDefaultTimeout(15000)

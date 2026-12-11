@@ -44,7 +44,9 @@ export function checkForUpdates(customFeedUrl: string | null, chosenChannel: str
   // Never an older version: a develop build that moves to the stable channel stays as it is
   // until a release newer than it comes out.
   autoUpdater.allowDowngrade = false
-  if (url) autoUpdater.setFeedURL({ provider: 'generic', url, channel })
+  // One byte range per request: GitHub's release storage answers 501 to several ranges in one
+  // request, which turned every differential download into a full one.
+  if (url) autoUpdater.setFeedURL({ provider: 'generic', url, channel, useMultipleRangeRequest: false })
   autoUpdater.checkForUpdatesAndNotify().catch((error: Error) => console.warn(`Update check failed: ${error.message}`))
 }
 
