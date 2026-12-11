@@ -1,0 +1,71 @@
+name: Coverage
+
+# Line coverage of the unit and integration tests, for the Code Quality page and the comment
+# on pull requests. The end-to-end suites are not measured, so the frontend figure only counts
+# the modules with unit tests. Pushes to main set the baseline that pull requests compare with.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  code-quality: write
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend coverage
+    runs-on: ubuntu-latest
+    # A pull request from a fork has no permission to upload.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The head commit, not the merge commit, so the lines match the diff.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: backend/global.json
+      - name: Test with coverage
+        run: dotnet test backend --collect:"XPlat Code Coverage" --results-directory "$RUNNER_TEMP/coverage"
+      - name: Make the paths relative to the repository
+        run: |
+          cp "$(find "$RUNNER_TEMP/coverage" -name coverage.cobertura.xml | head -n 1)" backend-coverage.xml
+          ci/coverage-paths.py backend-coverage.xml
+      - uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: backend-coverage.xml
+          language: C#
+          label: code-coverage/backend
+
+  frontend:
+    name: Frontend coverage
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Test with coverage
+        working-directory: frontend
+        run: npm run test:coverage
+      - name: Make the paths relative to the repository
+        run: ci/coverage-paths.py frontend/coverage/cobertura-coverage.xml frontend
+      - uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: frontend/coverage/cobertura-coverage.xml
+          language: TypeScript
+          label: code-coverage/frontend
