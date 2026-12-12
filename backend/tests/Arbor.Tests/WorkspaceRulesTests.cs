@@ -206,6 +206,24 @@ public sealed class WorkspaceRulesTests : IDisposable
         Assert.Equal(code.Groups.Select(group => group.Id), second.Single(workspace => workspace.Name == "Code").Groups.Select(group => group.Id));
     }
 
+    [Fact]
+    public async Task RulesLeaveSubmodulesToTheRepositoryThatDeclaresThem()
+    {
+        var platform = Path.Join(_root, "checkout", "Platform");
+        Directory.CreateDirectory(Path.Join(platform, ".git"));
+        File.WriteAllText(Path.Join(platform, ".gitmodules"), "[submodule \"core\"]\n\tpath = core\n");
+        Directory.CreateDirectory(Path.Join(platform, "core"));
+        File.WriteAllText(Path.Join(platform, "core", ".git"), "gitdir: ../.git/modules/core");
+        var rules = Write("rules.json", """{ "root": "checkout", "rules": [ { "match": "**", "workspace": "Code", "group": "All" } ] }""");
+        var planner = new WorkspaceRulePlanner(new JsonRuleFileReader(), new FileSystemRepositoryScanner());
+
+        var preview = await new PreviewWorkspaceRulesUseCase(planner, new JsonWorkspaceStore(new AppDataLocation(Path.Join(_root, "data")))).ExecuteAsync(new PreviewWorkspaceRules(rules), Ct);
+
+        Assert.Equal(1, preview.Found);
+        Assert.Empty(preview.Unmatched);
+        Assert.Equal(1, Assert.Single(preview.Workspaces).Added);
+    }
+
     private string Write(string name, string content)
     {
         var path = Path.Join(_root, name);

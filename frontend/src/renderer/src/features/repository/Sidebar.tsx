@@ -81,6 +81,12 @@ function Section({ title, count, children }: { title: string; count: number; chi
   )
 }
 
+/** A submodule is a repository of its own, so it opens in a tab like any other. */
+function openSubmodule(path: string): void {
+  const { repo, open } = useRepository.getState()
+  if (repo) void open(`${repo.replace(/[\\/]+$/, '')}/${path}`)
+}
+
 export function Sidebar() {
   const snapshot = useRepository((s) => s.snapshot)
   const run = useRepository((s) => s.run)
@@ -165,7 +171,12 @@ export function Sidebar() {
       <Section title="Submodules" count={snapshot.submodules.length}>
         <ul>
           {snapshot.submodules.map((submodule) => (
-            <li key={submodule.path} title={submodule.state}>
+            <li
+              key={submodule.path}
+              title={submodule.state}
+              onDoubleClick={() => submodule.state !== 'uninitialized' && openSubmodule(submodule.path)}
+              onContextMenu={(event) => submodule.state !== 'uninitialized' && openMenu(event, [{ label: 'Open', run: () => openSubmodule(submodule.path) }])}
+            >
               {submodule.path}
             </li>
           ))}

@@ -4,6 +4,10 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ## Unreleased
 
+### Added
+
+- Git submodules are found when importing a folder, and they open in their own tab from the Submodules section of the repository view. In the import dialog they are marked and left unselected, and workspace rules leave them out.
+
 ### Fixed
 
 - The integrated terminal no longer opens blank now and then: the first output of the shell could arrive before the terminal was ready to show it.
