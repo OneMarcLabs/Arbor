@@ -12,6 +12,10 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 - A terminal can start any shell found on the computer, from a menu beside the new terminal button: the shells of `/etc/shells` on Linux and macOS, and PowerShell, Windows PowerShell, Command Prompt, Git Bash and WSL on Windows. Settings choose the default shell, or a command of your own, and the terminal font.
 - Git submodules are found when importing a folder, and they open in their own tab from the Submodules section of the repository view. In the import dialog they are marked and left unselected, and workspace rules leave them out.
 
+### Changed
+
+- Settings are grouped in sections that open and close: Workspaces, Commits, Terminal and Updates. Each section saves on its own and shows its own errors, so a problem in one no longer blocks the others.
+
 ### Fixed
 
 - The integrated terminal shows the icons and separators of prompts such as powerlevel10k when a patched (Nerd) font is installed, starts at the size of its panel, no longer shows a second scrollbar or uneven margins, and uses colours that stay readable in the light theme.

@@ -385,10 +385,10 @@ const server = http.createServer((request, response) => {
     await input.waitFor()
     if ((await input.inputValue()) !== '6') throw new Error(`default ${await input.inputValue()}`)
     await input.fill('13')
-    if (!(await page.locator('.setting-actions button').isDisabled())) throw new Error('13 should be refused')
+    if (!(await page.locator('.settings-section', { hasText: 'Repositories processed in parallel' }).locator('.setting-actions button.primary').isDisabled())) throw new Error('13 should be refused')
     await input.fill('12')
-    await page.locator('.setting-actions button').click()
-    await page.locator('.setting-actions', { hasText: 'Saved' }).waitFor()
+    await page.locator('.settings-section', { hasText: 'Repositories processed in parallel' }).locator('.setting-actions button.primary').click()
+    await page.locator('.settings-section', { hasText: 'Repositories processed in parallel' }).locator('.setting-actions', { hasText: 'Saved' }).waitFor()
     await shot('17-settings')
   })
 

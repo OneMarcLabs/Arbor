@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, errorMessage, rpc } from '../../api'
-import { useUi } from '../../stores/ui'
+import { Icon } from '../../components/Icon'
 import { applyTerminalFont } from '../repository/terminalSessions'
 import { feedUrlProblem } from './feed'
+import { loadCollapsed, saveCollapsed, toggleSection, type SectionId } from './sections'
 
 interface Settings {
   batchConcurrency: number
@@ -15,14 +16,61 @@ interface Settings {
   terminalFont: string | null
 }
 
-// The value of the shell list that stands for a command line typed by the user.
-const CUSTOM_SHELL = '__command__'
+/** What a section sends: only its own fields; the rest keeps the values last saved. */
+type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont'>
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
 
+// The value of the shell list that stands for a command line typed by the user.
+const CUSTOM_SHELL = '__command__'
+
+interface SectionProps {
+  id: SectionId
+  title: string
+  summary: string
+  open: boolean
+  onToggle: (id: SectionId) => void
+  /** Why the section cannot be saved as it is, or null. */
+  problem: string | null
+  /** What went wrong the last time it was saved, or null. */
+  failure: string | null
+  saved: boolean
+  onSave: () => void
+  extra?: ReactNode
+  children: ReactNode
+}
+
+/** A group of settings that opens and closes, and saves on its own. */
+function Section({ id, title, summary, open, onToggle, problem, failure, saved, onSave, extra, children }: SectionProps) {
+  return (
+    <section className={`settings-section ${open ? 'open' : ''}`} aria-label={title}>
+      <button className="settings-section-head" aria-expanded={open} aria-controls={`settings-${id}`} onClick={() => onToggle(id)}>
+        <Icon name="chevron" size={14} />
+        <span className="settings-section-title">
+          <strong>{title}</strong>
+          <small>{summary}</small>
+        </span>
+      </button>
+      {open && (
+        <div className="settings-section-body" id={`settings-${id}`}>
+          {children}
+          <div className="setting-actions">
+            <button className="primary" disabled={problem !== null} onClick={onSave}>Save</button>
+            {extra}
+            {saved && <span className="muted">Saved</span>}
+            {problem && <span className="danger-text">{problem}</span>}
+            {failure && <span className="danger-text" role="alert">{failure}</span>}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function SettingsView() {
-  const showError = useUi((s) => s.showError)
+  // The values as they are stored, which a section keeps for the fields that are not its own.
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [value, setValue] = useState('')
   const [feed, setFeed] = useState('')
   const [offer, setOffer] = useState(true)
@@ -34,7 +82,9 @@ export function SettingsView() {
   const [font, setFont] = useState('')
   const [shells, setShells] = useState<{ name: string; isDefault: boolean }[]>([])
   const [updates, setUpdates] = useState<UpdateInfo | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [collapsed, setCollapsed] = useState<SectionId[]>(loadCollapsed)
+  const [saved, setSaved] = useState<SectionId | null>(null)
+  const [failure, setFailure] = useState<{ section: SectionId; message: string } | null>(null)
 
   useEffect(() => {
     rpc<Settings>('GetSettings').then(
@@ -52,167 +102,228 @@ export function SettingsView() {
           setCustomShell(loaded.terminalShell !== null && !found.some((profile) => profile.name === loaded.terminalShell))
         })
       },
-      (error) => showError(errorMessage(error))
+      (error) => setLoadError(errorMessage(error))
     )
     void api.updateInfo().then(setUpdates)
-  }, [showError])
+  }, [])
 
-  if (!settings) return null
+  if (!settings) return loadError ? <div className="accounts settings"><p className="danger-text settings-load-error" role="alert">{loadError}</p></div> : null
 
   const parsed = Number(value)
   const concurrencyValid = value !== '' && Number.isInteger(parsed) && parsed >= settings.minBatchConcurrency && parsed <= settings.maxBatchConcurrency
-  const feedProblem = feedUrlProblem(feed)
-  const valid = concurrencyValid && feedProblem === null
   const buildChannel = updates?.channel ?? 'latest'
   const shownChannel = channel ?? buildChannel
   const defaultShellName = shells.find((profile) => profile.isDefault)?.name
 
-  const save = async () => {
+  const edited = () => {
+    setSaved(null)
+    setFailure(null)
+  }
+  const toggle = (id: SectionId) => {
+    const next = toggleSection(collapsed, id)
+    setCollapsed(next)
+    saveCollapsed(next)
+  }
+
+  // Saves the fields of one section on top of what is stored, so an unfinished edit elsewhere is not saved with it.
+  const save = async (section: SectionId, changes: Partial<Stored>, after?: () => void | Promise<void>) => {
+    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont } = settings
+    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, ...changes }
     try {
-      showError(null)
-      const trimmed = feed.trim()
-      const customFeed = trimmed ? (trimmed.endsWith('/') ? trimmed : `${trimmed}/`) : null
-      const terminalShell = shell?.trim() || null
-      const terminalFont = font.trim() || null
-      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer, updateChannel: channel, terminalShell, terminalFont })
-      // Open terminals take the font now; the shell is for the terminals opened from here on.
-      applyTerminalFont(terminalFont)
+      setFailure(null)
+      await rpc('UpdateSettings', next)
+      setSettings({ ...settings, ...next })
+      await after?.()
+      setSaved(section)
+    } catch (error) {
+      setSaved(null)
+      setFailure({ section, message: errorMessage(error) })
+    }
+  }
+
+  const saveUpdates = () => {
+    const trimmed = feed.trim()
+    const customFeed = trimmed ? (trimmed.endsWith('/') ? trimmed : `${trimmed}/`) : null
+    return save('updates', { updateFeedUrl: customFeed, updateChannel: channel }, async () => {
       // Applies the feed and the channel now, so the next check does not wait for a restart.
       await api.applyUpdateFeed(customFeed, channel)
       setFeed(customFeed ?? '')
-      setSaved(true)
-    } catch (error) {
-      showError(errorMessage(error))
-    }
+    })
   }
+
+  const saveTerminal = () => {
+    const terminalShell = shell?.trim() || null
+    const terminalFont = font.trim() || null
+    // Open terminals take the font now; the shell is for the terminals opened from here on.
+    return save('terminal', { terminalShell, terminalFont }, () => applyTerminalFont(terminalFont))
+  }
+
+  const section = (id: SectionId) => ({
+    id,
+    open: !collapsed.includes(id),
+    onToggle: toggle,
+    saved: saved === id,
+    failure: failure?.section === id ? failure.message : null,
+  })
 
   return (
     <div className="accounts settings">
       <div className="toolbar">
         <h2>Settings</h2>
       </div>
-      <div className="account-list">
-        <label className="setting">
-          <strong>Repositories processed in parallel</strong>
-          <small>Used by batch actions. Default 6, maximum {settings.maxBatchConcurrency}. Higher values put more load on the Git server.</small>
-          <input
-            type="number"
-            min={settings.minBatchConcurrency}
-            max={settings.maxBatchConcurrency}
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value)
-              setSaved(false)
-            }}
-          />
-        </label>
-        <label className="setting">
-          <strong>Update channel</strong>
-          <small>
-            Stable follows the releases. Develop follows the build of every merged change, which comes first and may be unstable. This copy is a {buildChannel === 'latest' ? 'release' : `${buildChannel} build`}
-            {shownChannel === 'latest' && buildChannel !== 'latest' && ', so it moves to Stable with the next release: Arbor never installs an older version'}.
-            {updates && !updates.active && ' Only the AppImage and the Windows installer update themselves, so this copy ignores it.'}
-          </small>
-          <select
-            value={shownChannel}
-            onChange={(event) => {
-              // Choosing the channel of the installed build goes back to following it.
-              setChannel(event.target.value === buildChannel ? null : event.target.value)
-              setSaved(false)
-            }}
-          >
-            <option value="latest">Stable</option>
-            <option value="develop">Develop</option>
-            {shownChannel !== 'latest' && shownChannel !== 'develop' && <option value={shownChannel}>{shownChannel}</option>}
-          </select>
-        </label>
-        <label className="setting">
-          <strong>Update feed</strong>
-          <small>
-            Where this copy looks for new versions. Leave empty to use the feed it was published with
-            {updates?.builtInUrl ? `: ${updates.builtInUrl}` : '.'} An address given here is used for either channel.
-          </small>
-          <input
-            type="url"
-            placeholder={updates?.builtInUrl ?? 'https://example.com/arbor/'}
-            value={feed}
-            spellCheck={false}
-            onChange={(event) => {
-              setFeed(event.target.value)
-              setSaved(false)
-            }}
-          />
-        </label>
-        <label className="setting">
-          <strong>Terminal shell</strong>
-          <small>
-            The shell a new terminal starts. The list has the shells found on this computer; a command is a program and its arguments, with quotes around a path that has spaces. Terminals already open keep their shell.
-          </small>
-          <select
-            aria-label="Terminal shell"
-            value={customShell ? CUSTOM_SHELL : (shell ?? '')}
-            onChange={(event) => {
-              setCustomShell(event.target.value === CUSTOM_SHELL)
-              setShell(event.target.value === CUSTOM_SHELL ? '' : event.target.value || null)
-              setSaved(false)
-            }}
-          >
-            <option value="">System default{defaultShellName ? ` (${defaultShellName})` : ''}</option>
-            {shells.map((profile) => (
-              <option key={profile.name} value={profile.name}>{profile.name}</option>
-            ))}
-            <option value={CUSTOM_SHELL}>Command…</option>
-          </select>
-          {customShell && (
+      <div className="account-list settings-sections">
+        <Section
+          {...section('workspaces')}
+          title="Workspaces"
+          summary="How many repositories a batch action works on at the same time."
+          problem={concurrencyValid ? null : `Enter a whole number from ${settings.minBatchConcurrency} to ${settings.maxBatchConcurrency}.`}
+          onSave={() => void save('workspaces', { batchConcurrency: parsed })}
+        >
+          <label className="setting">
+            <strong>Repositories processed in parallel</strong>
+            <small>Used by batch actions. Default 6, maximum {settings.maxBatchConcurrency}. Higher values put more load on the Git server.</small>
             <input
-              aria-label="Terminal shell command"
-              placeholder={api.platform === 'win32' ? '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i' : '/usr/bin/fish --login'}
-              value={shell ?? ''}
-              spellCheck={false}
+              type="number"
+              min={settings.minBatchConcurrency}
+              max={settings.maxBatchConcurrency}
+              value={value}
               onChange={(event) => {
-                setShell(event.target.value)
-                setSaved(false)
+                setValue(event.target.value)
+                edited()
               }}
             />
-          )}
-        </label>
-        <label className="setting">
-          <strong>Terminal font</strong>
-          <small>
-            A font name, or several separated by commas. Leave empty to use the first patched (Nerd) font found, which is what prompts with icons need, and the system monospace font otherwise.
-          </small>
-          <input
-            aria-label="Terminal font"
-            placeholder="FiraCode Nerd Font Mono"
-            value={font}
-            spellCheck={false}
-            onChange={(event) => {
-              setFont(event.target.value)
-              setSaved(false)
-            }}
-          />
-        </label>
-        <label className="setting setting-check">
-          <input
-            type="checkbox"
-            checked={offer}
-            onChange={(event) => {
-              setOffer(event.target.checked)
-              setSaved(false)
-            }}
-          />
-          <span>
-            <strong>Offer to push and open a merge request after a commit</strong>
-            <small>On work branches (not main, master, develop and the like), the message after a commit has Push and Push and open merge request buttons.</small>
-          </span>
-        </label>
-        <div className="setting-actions">
-          <button className="primary" disabled={!valid} onClick={() => void save()}>Save</button>
-          {saved && <span className="muted">Saved</span>}
-          {feed.trim() && <button onClick={() => { setFeed(''); setSaved(false) }}>Use the built-in feed</button>}
-          {!concurrencyValid && <span className="danger-text">Enter a whole number from {settings.minBatchConcurrency} to {settings.maxBatchConcurrency}.</span>}
-          {feedProblem && <span className="danger-text">{feedProblem}</span>}
-        </div>
+          </label>
+        </Section>
+
+        <Section
+          {...section('commits')}
+          title="Commits"
+          summary="What Arbor offers after a commit."
+          problem={null}
+          onSave={() => void save('commits', { offerMergeRequest: offer })}
+        >
+          <label className="setting setting-check">
+            <input
+              type="checkbox"
+              checked={offer}
+              onChange={(event) => {
+                setOffer(event.target.checked)
+                edited()
+              }}
+            />
+            <span>
+              <strong>Offer to push and open a merge request after a commit</strong>
+              <small>On work branches (not main, master, develop and the like), the message after a commit has Push and Push and open merge request buttons.</small>
+            </span>
+          </label>
+        </Section>
+
+        <Section
+          {...section('terminal')}
+          title="Terminal"
+          summary="The shell a new terminal starts, and the font it is drawn with."
+          problem={null}
+          onSave={() => void saveTerminal()}
+        >
+          <label className="setting">
+            <strong>Terminal shell</strong>
+            <small>
+              The shell a new terminal starts. The list has the shells found on this computer; a command is a program and its arguments, with quotes around a path that has spaces. Terminals already open keep their shell.
+            </small>
+            <select
+              aria-label="Terminal shell"
+              value={customShell ? CUSTOM_SHELL : (shell ?? '')}
+              onChange={(event) => {
+                setCustomShell(event.target.value === CUSTOM_SHELL)
+                setShell(event.target.value === CUSTOM_SHELL ? '' : event.target.value || null)
+                edited()
+              }}
+            >
+              <option value="">System default{defaultShellName ? ` (${defaultShellName})` : ''}</option>
+              {shells.map((profile) => (
+                <option key={profile.name} value={profile.name}>{profile.name}</option>
+              ))}
+              <option value={CUSTOM_SHELL}>Command…</option>
+            </select>
+            {customShell && (
+              <input
+                className="setting-wide"
+                aria-label="Terminal shell command"
+                placeholder={api.platform === 'win32' ? '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i' : '/usr/bin/fish --login'}
+                value={shell ?? ''}
+                spellCheck={false}
+                onChange={(event) => {
+                  setShell(event.target.value)
+                  edited()
+                }}
+              />
+            )}
+          </label>
+          <label className="setting">
+            <strong>Terminal font</strong>
+            <small>
+              A font name, or several separated by commas. Leave empty to use the first patched (Nerd) font found, which is what prompts with icons need, and the system monospace font otherwise.
+            </small>
+            <input
+              className="setting-wide"
+              aria-label="Terminal font"
+              placeholder="FiraCode Nerd Font Mono"
+              value={font}
+              spellCheck={false}
+              onChange={(event) => {
+                setFont(event.target.value)
+                edited()
+              }}
+            />
+          </label>
+        </Section>
+
+        <Section
+          {...section('updates')}
+          title="Updates"
+          summary="Which releases this copy follows, and where it looks for them."
+          problem={feedUrlProblem(feed)}
+          onSave={() => void saveUpdates()}
+          extra={feed.trim() ? <button onClick={() => { setFeed(''); edited() }}>Use the built-in feed</button> : undefined}
+        >
+          <label className="setting">
+            <strong>Update channel</strong>
+            <small>
+              Stable follows the releases. Develop follows the build of every merged change, which comes first and may be unstable. This copy is a {buildChannel === 'latest' ? 'release' : `${buildChannel} build`}
+              {shownChannel === 'latest' && buildChannel !== 'latest' && ', so it moves to Stable with the next release: Arbor never installs an older version'}.
+              {updates && !updates.active && ' Only the AppImage and the Windows installer update themselves, so this copy ignores it.'}
+            </small>
+            <select
+              value={shownChannel}
+              onChange={(event) => {
+                // Choosing the channel of the installed build goes back to following it.
+                setChannel(event.target.value === buildChannel ? null : event.target.value)
+                edited()
+              }}
+            >
+              <option value="latest">Stable</option>
+              <option value="develop">Develop</option>
+              {shownChannel !== 'latest' && shownChannel !== 'develop' && <option value={shownChannel}>{shownChannel}</option>}
+            </select>
+          </label>
+          <label className="setting">
+            <strong>Update feed</strong>
+            <small>
+              Where this copy looks for new versions. Leave empty to use the feed it was published with
+              {updates?.builtInUrl ? `: ${updates.builtInUrl}` : '.'} An address given here is used for either channel.
+            </small>
+            <input
+              type="url"
+              placeholder={updates?.builtInUrl ?? 'https://example.com/arbor/'}
+              value={feed}
+              spellCheck={false}
+              onChange={(event) => {
+                setFeed(event.target.value)
+                edited()
+              }}
+            />
+          </label>
+        </Section>
       </div>
     </div>
   )
