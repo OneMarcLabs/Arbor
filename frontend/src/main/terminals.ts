@@ -6,9 +6,9 @@ const terminals = new Map<number, pty.IPty>()
 let nextId = 1
 
 export function registerTerminalIpc(): void {
-  ipcMain.handle('term:create', (event, cwd: string) => {
+  ipcMain.handle('term:create', (event, cwd: string, cols: number, rows: number) => {
     const id = nextId++
-    const terminal = pty.spawn(defaultShell(process.platform, process.env), [], { cwd, cols: 80, rows: 24, env: process.env as Record<string, string> })
+    const terminal = pty.spawn(defaultShell(process.platform, process.env), [], { cwd, cols: Math.max(2, Math.floor(cols) || 80), rows: Math.max(1, Math.floor(rows) || 24), env: process.env as Record<string, string> })
     terminals.set(id, terminal)
     terminal.onData((data) => {
       if (!event.sender.isDestroyed()) event.sender.send('term:data', id, data)

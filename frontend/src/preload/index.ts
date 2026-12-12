@@ -21,7 +21,7 @@ const api = {
   onBatchProgress: (listener: (progress: unknown) => void) => subscribe('batch:progress', listener),
   onBackendExit: (listener: (detail: string) => void) => subscribe('backend:exit', listener),
   terminal: {
-    create: (cwd: string): Promise<number> => ipcRenderer.invoke('term:create', cwd),
+    create: (cwd: string, cols: number, rows: number): Promise<number> => ipcRenderer.invoke('term:create', cwd, cols, rows),
     input: (id: number, data: string) => ipcRenderer.send('term:input', id, data),
     resize: (id: number, cols: number, rows: number) => ipcRenderer.send('term:resize', id, cols, rows),
     kill: (id: number) => ipcRenderer.send('term:kill', id),
