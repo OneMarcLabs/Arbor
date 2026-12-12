@@ -9,7 +9,7 @@ import { useRepository } from '../../stores/repository'
 import { useUi, type MenuItem } from '../../stores/ui'
 import { allRepositories, useWorkspaces } from '../../stores/workspaces'
 import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '../repository/actions'
-import { ImportDialog, type ImportRequest } from './ImportDialog'
+import { ImportDialog, type Imported, type ImportRequest } from './ImportDialog'
 import { notInWorkspace } from './importing'
 import { RulesDialog } from './RulesDialog'
 import { buildListing, countByFilter, moveFocus, parentGroupIndex, parentOf, repositoriesBetween, type ListItem, type RepoFilter, type RepoSort } from './listing'
@@ -243,18 +243,20 @@ function itemKey(item: ListItem): string {
 }
 
 export function WorkspacesView() {
-  const { workspaces, activeId, selected, batch, overviews, search, filter, sort, collapsed, load, select, mutate, refreshOverviews, setSelected, setSearch, setFilter, setSort, toggleCollapsed } = useWorkspaces()
+  const { workspaces, activeId, selected, batch, overviews, search, filter, sort, collapsed, load, select, mutate, refreshOverviews, setSelected, setSearch, setFilter, setSort, toggleCollapsed, setAllCollapsed } = useWorkspaces()
   const open = useRepository((s) => s.open)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   // Range selection: the anchor row, and the selection it extends (taken at the first extending move).
   const anchor = useRef<{ key: string; base: string[] | null } | null>(null)
   const { ask, confirm, showError } = useUi.getState()
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null)
+  const [reveal, setReveal] = useState<string[] | null>(null)
   const [rulesFile, setRulesFile] = useState<string | null>(null)
   const [sidebarWidth, setSidebarWidth] = usePersistedSize('arbor-workspaces-width', 220, 150, 480)
   const active = workspaces.find((workspace) => workspace.id === activeId)
   const repositories = useMemo(() => allRepositories(active), [active])
   const counts = useMemo(() => countByFilter(repositories, overviews), [repositories, overviews])
+  const allCollapsed = !!active && active.groups.length > 0 && active.groups.every((group) => collapsed.includes(group.id))
   const listing = useMemo(() => (active ? buildListing(active, overviews, { search, filter, sort, collapsed }) : { items: [], visible: [] }), [active, overviews, search, filter, sort, collapsed])
   const chosen = useMemo(() => new Set(selected), [selected])
   const batchRunning = batch?.phase === 'running'
@@ -366,6 +368,25 @@ export function WorkspacesView() {
     if (file) setRulesFile(file)
   }
 
+  // What was just imported is shown: nothing hides it, it is selected and the list scrolls to it.
+  const afterImport = (imported?: Imported) => {
+    setImportRequest(null)
+    if (!imported || imported.paths.length === 0) return
+    if (search) setSearch('')
+    if (filter !== 'all') setFilter('all')
+    if (collapsed.includes(imported.groupId)) toggleCollapsed(imported.groupId)
+    setSelected(imported.paths)
+    setReveal(imported.paths)
+  }
+
+  useEffect(() => {
+    if (!reveal) return
+    const last = listing.items.findLast((item) => item.kind === 'repo' && reveal.includes(item.path))
+    if (!last) return
+    setFocusKey(itemKey(last))
+    setReveal(null)
+  }, [reveal, listing])
+
   const addGroup = async () => {
     if (!active) return
     const values = await ask({ title: 'New group', fields: [{ name: 'name', label: 'Name' }], confirmLabel: 'Create' })
@@ -441,6 +462,9 @@ export function WorkspacesView() {
                   <option value="attention">Needs attention</option>
                 </select>
               </label>
+              <button className={`collapse-all ${allCollapsed ? '' : 'open'}`} disabled={active.groups.length === 0} onClick={() => setAllCollapsed(!allCollapsed)}>
+                <Icon name="chevron" size={14} /> {allCollapsed ? 'Expand all' : 'Collapse all'}
+              </button>
             </div>
             <div className="batch-bar">
               <label>
@@ -488,7 +512,7 @@ export function WorkspacesView() {
         )}
       </div>
       {rulesFile && <RulesDialog rulesFile={rulesFile} onClose={() => setRulesFile(null)} />}
-      {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={() => setImportRequest(null)} />}
+      {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={afterImport} />}
     </div>
   )
 }

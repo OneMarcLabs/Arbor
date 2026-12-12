@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RepoOverview, Workspace } from '../../../../shared/types'
-import { attentionRank, buildListing, byName, parentOf, countByFilter, moveFocus, parentGroupIndex, repositoriesBetween, type ListingOptions } from './listing'
+import { attentionRank, buildListing, collapseAll, byName, parentOf, countByFilter, moveFocus, parentGroupIndex, repositoriesBetween, type ListingOptions } from './listing'
 
 function overview(path: string, partial: Partial<RepoOverview> = {}): RepoOverview {
   return { path, name: path, branch: 'main', detachedAt: null, upstream: 'origin/main', ahead: 0, behind: 0, staged: 0, unstaged: 0, untracked: 0, conflicted: 0, operation: null, error: null, ...partial }
@@ -126,5 +126,15 @@ describe('parentOf', () => {
     expect(parentOf('/work/platform/Services/Billing')).toBe('/work/platform/Services')
     expect(parentOf('C:\\work\\platform\\Billing')).toBe('C:\\work\\platform')
     expect(parentOf('/repo')).toBe('/repo')
+  })
+})
+
+describe('collapseAll', () => {
+  it('collapses every group of the workspace and keeps the ones of other workspaces', () => {
+    expect(collapseAll(['other', 'g1'], ['g1', 'g2'], true)).toEqual(['other', 'g1', 'g2'])
+  })
+
+  it('expands every group of the workspace and keeps the ones of other workspaces', () => {
+    expect(collapseAll(['other', 'g1', 'g2'], ['g1', 'g2'], false)).toEqual(['other'])
   })
 })

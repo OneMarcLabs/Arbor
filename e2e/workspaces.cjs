@@ -253,6 +253,19 @@ const server = http.createServer((request, response) => {
     await page.waitForFunction(() => document.querySelectorAll('.repo-row').length === 3)
   })
 
+  await step('one button collapses and expands every group', async () => {
+    await page.locator('button.collapse-all', { hasText: 'Collapse all' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.repo-row').length === 0)
+    if ((await page.locator('.group-toggle.open').count()) !== 0) throw new Error('a group stayed open')
+    // One group opened by hand: there is something to collapse again.
+    await page.locator('.group-toggle').first().click()
+    await page.locator('button.collapse-all', { hasText: 'Collapse all' }).waitFor()
+    await page.locator('button.collapse-all').click()
+    await page.locator('button.collapse-all', { hasText: 'Expand all' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.repo-row').length === 3)
+    await shot('17-collapse-all')
+  })
+
   await step('splitter resizes and the size persists', async () => {
     const before = (await page.locator('.workspaces > .sidebar').boundingBox()).width
     const handle = await page.locator('.workspaces > .splitter').boundingBox()
@@ -304,6 +317,37 @@ const server = http.createServer((request, response) => {
     git(path.join(repos, 'alpha'), 'remote', 'set-url', 'origin', remote)
   })
 
+  await step('later imports go to their own group and are shown selected', async () => {
+    const add = (name) => {
+      fs.mkdirSync(path.join(repos, name))
+      execFileSync('git', ['init', '-q', '--initial-branch=main', path.join(repos, name)])
+    }
+    const recent = page.locator('.group-header', { hasText: 'Recently imported' })
+    add('delta')
+    await page.locator('.batch-bar input[type="checkbox"]').uncheck()
+    await page.locator('.filter-chip', { hasText: 'Changes' }).click()
+    await page.locator('button', { hasText: 'Import folder' }).click()
+    await page.locator('.dialog p.muted', { hasText: '1 found' }).waitFor()
+    const group = page.locator('.dialog select')
+    if ((await group.locator('option:checked').innerText()) !== 'Recently imported (new group)') throw new Error(await group.locator('option:checked').innerText())
+    await page.locator('.dialog button.primary', { hasText: 'Import 1' }).click()
+    await recent.waitFor()
+    // The filter that would hide the new repository is gone, and the import is what is selected.
+    await page.locator('.filter-chip.on', { hasText: 'All' }).waitFor()
+    await page.locator('.repo-row.selected', { hasText: 'delta' }).waitFor()
+    await page.locator('.batch-bar', { hasText: '1 selected' }).waitFor()
+    await shot('18-recently-imported')
+    add('epsilon')
+    await page.locator('button', { hasText: 'Import folder' }).click()
+    await page.locator('.dialog p.muted', { hasText: '1 found' }).waitFor()
+    if ((await group.locator('option:checked').innerText()) !== 'Recently imported') throw new Error(await group.locator('option:checked').innerText())
+    if (await group.locator('option', { hasText: 'new group' }).count()) throw new Error('offers a second group')
+    await page.locator('.dialog button.primary', { hasText: 'Import 1' }).click()
+    await page.locator('.repo-row.selected', { hasText: 'epsilon' }).waitFor()
+    if ((await page.locator('.group-header', { hasText: 'Recently imported' }).count()) !== 1) throw new Error('group duplicated')
+    await page.locator('.batch-bar input[type="checkbox"]').uncheck()
+  })
+
   await step('rejected token is explained and stores nothing', async () => {
     await page.locator('.tab', { hasText: 'Accounts' }).click()
     await page.locator('button', { hasText: 'Add GitLab account' }).first().click()
@@ -353,7 +397,7 @@ const server = http.createServer((request, response) => {
     const second = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
     const reopened = await second.firstWindow()
     await reopened.locator('.sidebar li.current', { hasText: 'Team' }).waitFor({ timeout: 10000 })
-    await reopened.waitForFunction(() => document.querySelectorAll('.repo-row').length === 3)
+    await reopened.waitForFunction(() => document.querySelectorAll('.repo-row').length === 5)
     if ((await reopened.locator('.tabs .tab', { hasText: 'alpha' }).count()) !== 1) throw new Error('tab not restored')
     await reopened.locator('.tab', { hasText: 'Settings' }).click()
     await reopened.locator('.setting input[type=number]').waitFor({ timeout: 10000 })
