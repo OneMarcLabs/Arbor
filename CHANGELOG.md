@@ -6,7 +6,19 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ### Added
 
+- A button in the workspace view collapses or expands every group at once.
+- Repositories imported into a workspace that already has some go to a "Recently imported" group unless another is chosen, and the list shows them selected right after.
 - Git submodules are found when importing a folder, and they open in their own tab from the Submodules section of the repository view. In the import dialog they are marked and left unselected, and workspace rules leave them out.
+
+### Fixed
+
+- Branch and tag names are no longer cut off unseen in the graph: a commit with several refs shows the first one and a +N count, with all of them in its tooltip.
+
+## 0.0.13 - 2026-12-12
+
+### Changed
+
+- Importing a folder only offers the repositories that the workspace does not have yet, and says how many it left out.
 
 ### Fixed
 
