@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { backendCommand, builtInFeedUrl, canSelfUpdate, defaultShell, updateChannel, feedUrlForChannel } from './platform'
+import { backendCommand, builtInFeedUrl, canSelfUpdate, updateChannel, feedUrlForChannel } from './platform'
 
 describe('backendCommand', () => {
   it('runs the self-contained executable from the resources of a packaged app', () => {
@@ -10,15 +10,6 @@ describe('backendCommand', () => {
 
   it('runs the development build through dotnet', () => {
     expect(backendCommand(false, '/src/frontend', '/unused', 'linux')).toEqual({ file: 'dotnet', args: [join('/src/frontend', 'resources', 'backend', 'Arbor.Host.JsonRpc.dll')] })
-  })
-})
-
-describe('defaultShell', () => {
-  it('prefers ARBOR_SHELL, then PowerShell on Windows and $SHELL elsewhere', () => {
-    expect(defaultShell('win32', { ARBOR_SHELL: 'pwsh.exe' })).toBe('pwsh.exe')
-    expect(defaultShell('win32', { SHELL: '/usr/bin/bash' })).toBe('powershell.exe')
-    expect(defaultShell('linux', { SHELL: '/usr/bin/zsh' })).toBe('/usr/bin/zsh')
-    expect(defaultShell('linux', {})).toBe('/bin/bash')
   })
 })
 

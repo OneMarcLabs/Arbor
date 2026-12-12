@@ -4,10 +4,15 @@ namespace Arbor.Domain;
 /// Application settings. UpdateFeedUrl, when set, replaces the update feed the build was
 /// published with; null keeps the built-in one. OfferMergeRequest offers, after a commit on a work
 /// branch, to push it and open its merge request. UpdateChannel picks the releases this copy
-/// follows; null follows the channel of the installed build.
+/// follows; null follows the channel of the installed build. TerminalShell is the shell a new
+/// terminal starts: the name of one the app found on this computer, or a command line; null uses
+/// the default of the system. TerminalFont replaces the fonts the terminal looks for; null keeps them.
 /// </summary>
-public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null)
+public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null, string? TerminalShell = null, string? TerminalFont = null)
 {
+    public const int MaxTerminalShellLength = 500;
+    public const int MaxTerminalFontLength = 200;
+
     public const string StableChannel = "latest";
     public const string DevelopChannel = "develop";
 
@@ -15,14 +20,51 @@ public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatch
     public const int MinBatchConcurrency = 1;
     public const int MaxBatchConcurrency = 12;
 
-    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null)
+    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null, string? terminalShell = null, string? terminalFont = null)
     {
         if (batchConcurrency is < MinBatchConcurrency or > MaxBatchConcurrency)
         {
             throw new DomainException($"Batch concurrency must be between {MinBatchConcurrency} and {MaxBatchConcurrency}.");
         }
 
-        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel));
+        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel), NormalizeTerminalShell(terminalShell), NormalizeTerminalFont(terminalFont));
+    }
+
+    /// <summary>A blank value means the default shell; anything else is one line of reasonable length.</summary>
+    public static string? NormalizeTerminalShell(string? shell)
+    {
+        if (string.IsNullOrWhiteSpace(shell))
+        {
+            return null;
+        }
+
+        var trimmed = shell.Trim();
+        if (trimmed.Length > MaxTerminalShellLength || trimmed.Any(char.IsControl))
+        {
+            throw new DomainException($"The terminal shell must be a single line of at most {MaxTerminalShellLength} characters.");
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// A blank value keeps the fonts the terminal looks for. A font is a name, or names separated by
+    /// commas, and nothing that could end the style it is written into.
+    /// </summary>
+    public static string? NormalizeTerminalFont(string? font)
+    {
+        if (string.IsNullOrWhiteSpace(font))
+        {
+            return null;
+        }
+
+        var trimmed = font.Trim();
+        if (trimmed.Length > MaxTerminalFontLength || trimmed.Any(character => char.IsControl(character) || ";{}<>\\".Contains(character)))
+        {
+            throw new DomainException($"The terminal font must be a font name, or names separated by commas, of at most {MaxTerminalFontLength} characters.");
+        }
+
+        return trimmed;
     }
 
     /// <summary>A blank value follows the installed build; anything else must be a known channel.</summary>

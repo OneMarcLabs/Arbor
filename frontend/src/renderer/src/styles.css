@@ -212,6 +212,20 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .blame td { padding: 0 8px; white-space: pre; }
 .plain li { padding: 3px 12px; cursor: default; }
 .bottom { height: 260px; border-top: 1px solid var(--border); background: var(--panel); overflow: auto; flex: none; }
+.bottom:has(.terminal-view) { overflow: hidden; }
+.terminal-view { height: 100%; display: flex; flex-direction: column; background: var(--terminal-bg); }
+.terminal-head { display: flex; align-items: stretch; height: 30px; flex: none; background: var(--panel); border-bottom: 1px solid var(--border); padding-right: 6px; gap: 2px; }
+.terminal-tabs { display: flex; align-items: stretch; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.terminal-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; color: var(--muted); cursor: pointer; white-space: nowrap; border-top: 1px solid transparent; font-size: 12px; }
+.terminal-tab:hover { background: var(--hover); color: var(--text); }
+.terminal-tab.active { background: var(--terminal-bg); color: var(--text); border-top-color: var(--accent); }
+.terminal-tab .tab-close { visibility: hidden; }
+.terminal-tab:hover .tab-close, .terminal-tab.active .tab-close { visibility: visible; }
+.terminal-shells { padding: 3px 4px; }
+.terminal-shells svg { transform: rotate(90deg); }
+.terminal-action { background: none; border: 0; padding: 0 8px; color: var(--muted); font-size: 12px; }
+.terminal-action:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.terminal-host { flex: 1; min-height: 0; }
 .terminal-panel { height: 100%; background: var(--terminal-bg); overflow: hidden; }
 /* The padding is on xterm's element: that is where the fit of rows and columns discounts it. */
 .terminal-panel .xterm { padding: 6px 4px 6px 10px; }
