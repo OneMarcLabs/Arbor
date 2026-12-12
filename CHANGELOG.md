@@ -2,7 +2,11 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.0.13 - 2026-12-12
+
+### Changed
+
+- Importing a folder only offers the repositories that the workspace does not have yet, and says how many it left out.
 
 ### Fixed
 
