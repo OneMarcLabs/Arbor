@@ -297,6 +297,18 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .overlay.clear { background: none; display: block; }
 .dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 18px; width: 440px; max-height: 85vh; display: flex; flex-direction: column; gap: 12px; }
 .dialog.wide { width: 720px; }
+.dialog.dependencies { min-height: 320px; }
+.dependency-list { overflow: auto; border: 1px solid var(--border); border-radius: 5px; flex: 1; min-height: 60px; }
+.dependency-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 5px 10px; background: none; border: 0; border-radius: 0; text-align: left; color: var(--text); }
+.dependency-row:hover { background: var(--hover); }
+.dependency-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dependency-none { padding: 8px 10px; }
+.dependency-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
+.dependency-links { border: 1px solid var(--border); border-radius: 5px; overflow: auto; padding-bottom: 6px; }
+.dependency-links p { padding: 0 12px; margin: 4px 0; }
+.dependency-links li { display: flex; flex-direction: column; gap: 1px; padding: 4px 12px; }
+.dependency-links li .link { align-self: flex-start; font-weight: 600; text-align: left; padding-left: 0; }
+.dependency-back { margin-right: auto; }
 .dialog label { display: flex; flex-direction: column; gap: 4px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .check-list, .batch-list { overflow: auto; border: 1px solid var(--border); border-radius: 5px; min-height: 30px; flex: none; }
