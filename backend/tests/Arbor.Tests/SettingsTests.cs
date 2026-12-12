@@ -84,6 +84,41 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task KeepsTheTerminalShellAndFontAndClearsThemWhenBlank()
+    {
+        var before = await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct);
+        Assert.Null(before.TerminalShell);
+        Assert.Null(before.TerminalFont);
+
+        await new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, TerminalShell: "  Git Bash ", TerminalFont: " \"Hack Nerd Font Mono\", monospace "), Ct);
+        var saved = await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct);
+        Assert.Equal("Git Bash", saved.TerminalShell);
+        Assert.Equal("\"Hack Nerd Font Mono\", monospace", saved.TerminalFont);
+
+        await new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, TerminalShell: " ", TerminalFont: ""), Ct);
+        var cleared = await Store.GetAsync(Ct);
+        Assert.Null(cleared.TerminalShell);
+        Assert.Null(cleared.TerminalFont);
+    }
+
+    [Theory]
+    [InlineData("zsh\n-c evil", null)]
+    [InlineData(null, "Hack; } body { display: none")]
+    [InlineData(null, "<script>")]
+    public async Task RejectsATerminalShellOrFontThatIsNotOneCleanLine(string? shell, string? font) =>
+        await Assert.ThrowsAsync<DomainException>(() => new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, TerminalShell: shell, TerminalFont: font), Ct));
+
+    [Fact]
+    public async Task ASettingsFileFromAnOlderVersionHasNoTerminalChoices()
+    {
+        await File.WriteAllTextAsync(Path.Join(_root, "settings.json"), """[{"batchConcurrency":6,"updateChannel":"develop"}]""", Ct);
+        var settings = await new GetSettingsUseCase(Store).ExecuteAsync(new GetSettings(), Ct);
+        Assert.Null(settings.TerminalShell);
+        Assert.Null(settings.TerminalFont);
+        Assert.Equal("develop", settings.UpdateChannel);
+    }
+
+    [Fact]
     public async Task RejectsAChannelItDoesNotKnow() =>
         await Assert.ThrowsAsync<DomainException>(() => new UpdateSettingsUseCase(Store).ExecuteAsync(new UpdateSettings(6, UpdateChannel: "beta"), Ct));
 

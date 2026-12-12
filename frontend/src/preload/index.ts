@@ -21,7 +21,8 @@ const api = {
   onBatchProgress: (listener: (progress: unknown) => void) => subscribe('batch:progress', listener),
   onBackendExit: (listener: (detail: string) => void) => subscribe('backend:exit', listener),
   terminal: {
-    create: (cwd: string, cols: number, rows: number): Promise<number> => ipcRenderer.invoke('term:create', cwd, cols, rows),
+    profiles: (): Promise<{ name: string; isDefault: boolean }[]> => ipcRenderer.invoke('term:profiles'),
+    create: (cwd: string, cols: number, rows: number, shell?: string | null): Promise<{ id: number; shell: string }> => ipcRenderer.invoke('term:create', cwd, cols, rows, shell),
     input: (id: number, data: string) => ipcRenderer.send('term:input', id, data),
     resize: (id: number, cols: number, rows: number) => ipcRenderer.send('term:resize', id, cols, rows),
     kill: (id: number) => ipcRenderer.send('term:kill', id),
@@ -29,6 +30,11 @@ const api = {
       const handler = (_event: unknown, id: number, data: string) => listener(id, data)
       ipcRenderer.on('term:data', handler)
       return () => ipcRenderer.removeListener('term:data', handler)
+    },
+    onExit: (listener: (id: number) => void) => {
+      const handler = (_event: unknown, id: number) => listener(id)
+      ipcRenderer.on('term:exit', handler)
+      return () => ipcRenderer.removeListener('term:exit', handler)
     }
   }
 }

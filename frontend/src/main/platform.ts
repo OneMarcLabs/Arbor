@@ -16,13 +16,6 @@ export function backendCommand(isPackaged: boolean, appPath: string, resourcesPa
   return { file: 'dotnet', args: [join(appPath, 'resources', 'backend', `${name}.dll`)] }
 }
 
-/** The user's shell: $SHELL on Linux and macOS, PowerShell on Windows unless ARBOR_SHELL says otherwise. */
-export function defaultShell(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string {
-  if (env.ARBOR_SHELL) return env.ARBOR_SHELL
-  if (platform === 'win32') return 'powershell.exe'
-  return env.SHELL || '/bin/bash'
-}
-
 /**
  * Only the AppImage and the Windows installer can replace themselves. The .deb and .rpm
  * packages belong to the system package manager, so they are left alone.

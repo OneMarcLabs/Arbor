@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage, rpc } from '../../api'
 import { useUi } from '../../stores/ui'
+import { applyTerminalFont } from '../repository/terminalSessions'
 import { feedUrlProblem } from './feed'
 
 interface Settings {
@@ -10,7 +11,12 @@ interface Settings {
   updateFeedUrl: string | null
   offerMergeRequest: boolean
   updateChannel: string | null
+  terminalShell: string | null
+  terminalFont: string | null
 }
+
+// The value of the shell list that stands for a command line typed by the user.
+const CUSTOM_SHELL = '__command__'
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
 
@@ -22,6 +28,11 @@ export function SettingsView() {
   const [offer, setOffer] = useState(true)
   // null follows the channel of the installed build.
   const [channel, setChannel] = useState<string | null>(null)
+  // null starts the default shell of the system.
+  const [shell, setShell] = useState<string | null>(null)
+  const [customShell, setCustomShell] = useState(false)
+  const [font, setFont] = useState('')
+  const [shells, setShells] = useState<{ name: string; isDefault: boolean }[]>([])
   const [updates, setUpdates] = useState<UpdateInfo | null>(null)
   const [saved, setSaved] = useState(false)
 
@@ -33,6 +44,13 @@ export function SettingsView() {
         setFeed(loaded.updateFeedUrl ?? '')
         setOffer(loaded.offerMergeRequest)
         setChannel(loaded.updateChannel)
+        setFont(loaded.terminalFont ?? '')
+        // A saved shell that is not one of the shells found here is a command line.
+        void api.terminal.profiles().then((found) => {
+          setShells(found)
+          setShell(loaded.terminalShell)
+          setCustomShell(loaded.terminalShell !== null && !found.some((profile) => profile.name === loaded.terminalShell))
+        })
       },
       (error) => showError(errorMessage(error))
     )
@@ -47,13 +65,18 @@ export function SettingsView() {
   const valid = concurrencyValid && feedProblem === null
   const buildChannel = updates?.channel ?? 'latest'
   const shownChannel = channel ?? buildChannel
+  const defaultShellName = shells.find((profile) => profile.isDefault)?.name
 
   const save = async () => {
     try {
       showError(null)
       const trimmed = feed.trim()
       const customFeed = trimmed ? (trimmed.endsWith('/') ? trimmed : `${trimmed}/`) : null
-      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer, updateChannel: channel })
+      const terminalShell = shell?.trim() || null
+      const terminalFont = font.trim() || null
+      await rpc('UpdateSettings', { batchConcurrency: parsed, updateFeedUrl: customFeed, offerMergeRequest: offer, updateChannel: channel, terminalShell, terminalFont })
+      // Open terminals take the font now; the shell is for the terminals opened from here on.
+      applyTerminalFont(terminalFont)
       // Applies the feed and the channel now, so the next check does not wait for a restart.
       await api.applyUpdateFeed(customFeed, channel)
       setFeed(customFeed ?? '')
@@ -116,6 +139,55 @@ export function SettingsView() {
             spellCheck={false}
             onChange={(event) => {
               setFeed(event.target.value)
+              setSaved(false)
+            }}
+          />
+        </label>
+        <label className="setting">
+          <strong>Terminal shell</strong>
+          <small>
+            The shell a new terminal starts. The list has the shells found on this computer; a command is a program and its arguments, with quotes around a path that has spaces. Terminals already open keep their shell.
+          </small>
+          <select
+            aria-label="Terminal shell"
+            value={customShell ? CUSTOM_SHELL : (shell ?? '')}
+            onChange={(event) => {
+              setCustomShell(event.target.value === CUSTOM_SHELL)
+              setShell(event.target.value === CUSTOM_SHELL ? '' : event.target.value || null)
+              setSaved(false)
+            }}
+          >
+            <option value="">System default{defaultShellName ? ` (${defaultShellName})` : ''}</option>
+            {shells.map((profile) => (
+              <option key={profile.name} value={profile.name}>{profile.name}</option>
+            ))}
+            <option value={CUSTOM_SHELL}>Command…</option>
+          </select>
+          {customShell && (
+            <input
+              aria-label="Terminal shell command"
+              placeholder={api.platform === 'win32' ? '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i' : '/usr/bin/fish --login'}
+              value={shell ?? ''}
+              spellCheck={false}
+              onChange={(event) => {
+                setShell(event.target.value)
+                setSaved(false)
+              }}
+            />
+          )}
+        </label>
+        <label className="setting">
+          <strong>Terminal font</strong>
+          <small>
+            A font name, or several separated by commas. Leave empty to use the first patched (Nerd) font found, which is what prompts with icons need, and the system monospace font otherwise.
+          </small>
+          <input
+            aria-label="Terminal font"
+            placeholder="FiraCode Nerd Font Mono"
+            value={font}
+            spellCheck={false}
+            onChange={(event) => {
+              setFont(event.target.value)
               setSaved(false)
             }}
           />

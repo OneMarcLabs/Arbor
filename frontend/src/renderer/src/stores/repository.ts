@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { RepositorySnapshot } from '../../../shared/types'
 import { errorMessage, rpc } from '../api'
+import { closeTerminalsOf } from '../features/repository/terminalSessions'
 import { useUi } from './ui'
 
 const TABS_KEY = 'arbor-tabs'
@@ -108,6 +109,7 @@ export const useRepository = create<RepositoryState>((set, get) => ({
   },
 
   closeTab: async (repo) => {
+    closeTerminalsOf(repo)
     const tabs = get().tabs.filter((tab) => tab !== repo)
     set({ tabs })
     if (get().repo === repo) await get().activate(tabs[tabs.length - 1] ?? null)
