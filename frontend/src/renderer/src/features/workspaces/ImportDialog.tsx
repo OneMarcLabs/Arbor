@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Workspace } from '../../../../shared/types'
+import type { FoundRepository, Workspace } from '../../../../shared/types'
 import { useWorkspaces } from '../../stores/workspaces'
 import { defaultImportGroup, RECENT_GROUP } from './importing'
 
@@ -15,14 +15,16 @@ const NEW_GROUP = 'new'
 export interface ImportRequest {
   root: string
   /** The repositories the workspace does not have yet. */
-  found: string[]
+  found: FoundRepository[]
   /** How many of the scanned repositories were left out for being in the workspace already. */
   known: number
 }
 
 export function ImportDialog({ workspace, request, onClose }: { workspace: Workspace; request: ImportRequest; onClose: (imported?: Imported) => void }) {
   const mutate = useWorkspaces((s) => s.mutate)
-  const [chosen, setChosen] = useState<string[]>(request.found)
+  const paths = request.found.map((found) => found.path)
+  // A submodule follows the commit its parent records, so it only joins batch operations when asked to.
+  const [chosen, setChosen] = useState<string[]>(request.found.filter((found) => !found.submodule).map((found) => found.path))
   const [groupId, setGroupId] = useState(() => defaultImportGroup(workspace) ?? NEW_GROUP)
   const offersNewGroup = defaultImportGroup(workspace) === null
   const allChosen = request.found.length > 0 && chosen.length === request.found.length
@@ -69,15 +71,16 @@ export function ImportDialog({ workspace, request, onClose }: { workspace: Works
             }}
             checked={allChosen}
             disabled={request.found.length === 0}
-            onChange={() => setChosen(allChosen ? [] : request.found)}
+            onChange={() => setChosen(allChosen ? [] : paths)}
           />
           Select all ({chosen.length} of {request.found.length})
         </label>
         <ul className="check-list">
-          {request.found.map((path) => (
+          {request.found.map(({ path, submodule }) => (
             <li key={path}>
               <label>
                 <input type="checkbox" checked={chosen.includes(path)} onChange={() => toggle(path)} /> {path.slice(request.root.length + 1) || path}
+                {submodule && <span className="badge">submodule</span>}
               </label>
             </li>
           ))}

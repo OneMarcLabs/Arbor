@@ -69,6 +69,12 @@ export interface Worktree {
   branch: string | null
 }
 
+/** A repository found when scanning a folder. */
+export interface FoundRepository {
+  path: string
+  submodule: boolean
+}
+
 export interface Submodule {
   path: string
   hash: string

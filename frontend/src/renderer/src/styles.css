@@ -167,7 +167,9 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .col-author { width: 120px; flex: none; overflow: hidden; text-overflow: ellipsis; }
 .col-date { width: 110px; flex: none; }
 .col-hash { width: 70px; flex: none; }
-.refs { display: inline-flex; gap: 4px; }
+.refs { display: flex; gap: 4px; min-width: 0; }
+.refs > .chip:first-child { flex: 0 1 auto; min-width: 0; }
+.chip-more { flex: none; color: var(--muted); }
 .chip { padding: 1px 7px; border-radius: 4px; background: var(--raised); font-size: 11px; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 .chip-head { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .chip-tag { background: none; outline: 1px solid var(--warning); color: var(--warning); }
