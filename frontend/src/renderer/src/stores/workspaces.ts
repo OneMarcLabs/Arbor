@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { BatchAction, BatchItemResult, BatchItemState, BatchPlanItem, BatchProgress, RepoOverview, Workspace } from '../../../shared/types'
 import { api, errorMessage, rpc } from '../api'
-import type { RepoFilter, RepoSort } from '../features/workspaces/listing'
+import { collapseAll, type RepoFilter, type RepoSort } from '../features/workspaces/listing'
 import { useUi } from './ui'
 
 const PROGRESS_FLUSH_MS = 150
@@ -47,6 +47,8 @@ interface WorkspacesState {
   setFilter: (filter: RepoFilter) => void
   setSort: (sort: RepoSort) => void
   toggleCollapsed: (groupId: string) => void
+  /** Collapses or expands every group of the active workspace. */
+  setAllCollapsed: (collapse: boolean) => void
   /** Plans a batch for the given repositories, or for the selection when none are given. */
   previewBatch: (action: BatchAction, branch: string | null, repos?: string[]) => Promise<void>
   runBatch: () => Promise<void>
@@ -153,6 +155,11 @@ export const useWorkspaces = create<WorkspacesState>((set, get) => {
     toggleCollapsed: (groupId) => {
       const collapsed = get().collapsed
       set({ collapsed: collapsed.includes(groupId) ? collapsed.filter((id) => id !== groupId) : [...collapsed, groupId] })
+    },
+
+    setAllCollapsed: (collapse) => {
+      const active = get().workspaces.find((workspace) => workspace.id === get().activeId)
+      if (active) set({ collapsed: collapseAll(get().collapsed, active.groups.map((group) => group.id), collapse) })
     },
 
     previewBatch: async (action, branch, repos) => {

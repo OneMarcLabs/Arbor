@@ -134,3 +134,9 @@ export function repositoriesBetween(items: ListItem[], from: number, to: number)
   const end = Math.max(from, to)
   return items.slice(start, end + 1).flatMap((item) => (item.kind === 'repo' ? [item.path] : []))
 }
+
+/** The collapsed groups after collapsing or expanding every one of the given groups; other workspaces keep theirs. */
+export function collapseAll(collapsed: string[], groupIds: string[], collapse: boolean): string[] {
+  const others = collapsed.filter((id) => !groupIds.includes(id))
+  return collapse ? [...others, ...groupIds] : others
+}

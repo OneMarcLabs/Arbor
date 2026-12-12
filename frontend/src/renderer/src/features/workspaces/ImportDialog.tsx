@@ -1,6 +1,16 @@
 import { useState } from 'react'
 import type { Workspace } from '../../../../shared/types'
 import { useWorkspaces } from '../../stores/workspaces'
+import { defaultImportGroup, RECENT_GROUP } from './importing'
+
+/** What an import added, so the view can show where it went. */
+export interface Imported {
+  groupId: string
+  paths: string[]
+}
+
+// Stands for the group of recent imports while it does not exist yet.
+const NEW_GROUP = 'new'
 
 export interface ImportRequest {
   root: string
@@ -10,17 +20,28 @@ export interface ImportRequest {
   known: number
 }
 
-export function ImportDialog({ workspace, request, onClose }: { workspace: Workspace; request: ImportRequest; onClose: () => void }) {
+export function ImportDialog({ workspace, request, onClose }: { workspace: Workspace; request: ImportRequest; onClose: (imported?: Imported) => void }) {
   const mutate = useWorkspaces((s) => s.mutate)
   const [chosen, setChosen] = useState<string[]>(request.found)
-  const [groupId, setGroupId] = useState(workspace.groups[0]?.id ?? '')
+  const [groupId, setGroupId] = useState(() => defaultImportGroup(workspace) ?? NEW_GROUP)
+  const offersNewGroup = defaultImportGroup(workspace) === null
   const allChosen = request.found.length > 0 && chosen.length === request.found.length
 
   const toggle = (path: string) => setChosen(chosen.includes(path) ? chosen.filter((item) => item !== path) : [...chosen, path])
 
   const submit = async () => {
-    await mutate('ImportRepositories', { workspaceId: workspace.id, groupId, paths: chosen })
-    onClose()
+    const current = () => useWorkspaces.getState().workspaces.find((item) => item.id === workspace.id)
+    let target = groupId
+    if (target === NEW_GROUP) {
+      await mutate('AddGroup', { workspaceId: workspace.id, name: RECENT_GROUP })
+      target = current()?.groups.find((group) => group.name === RECENT_GROUP)?.id ?? ''
+      // Without the group there is nowhere to import to; the failure has been reported.
+      if (!target) return onClose()
+    }
+    await mutate('ImportRepositories', { workspaceId: workspace.id, groupId: target, paths: chosen })
+    const before = new Set(workspace.groups.flatMap((group) => group.repositories))
+    const added = current()?.groups.find((group) => group.id === target)?.repositories.filter((path) => !before.has(path)) ?? []
+    onClose({ groupId: target, paths: added })
   }
 
   return (
@@ -34,6 +55,7 @@ export function ImportDialog({ workspace, request, onClose }: { workspace: Works
         <label>
           Group
           <select value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+            {offersNewGroup && <option value={NEW_GROUP}>{RECENT_GROUP} (new group)</option>}
             {workspace.groups.map((group) => (
               <option key={group.id} value={group.id}>{group.name}</option>
             ))}
@@ -61,7 +83,7 @@ export function ImportDialog({ workspace, request, onClose }: { workspace: Works
           ))}
         </ul>
         <div className="actions">
-          <button onClick={onClose}>Cancel</button>
+          <button onClick={() => onClose()}>Cancel</button>
           <button className="primary" disabled={chosen.length === 0 || !groupId} onClick={() => void submit()}>Import {chosen.length}</button>
         </div>
       </div>
