@@ -2,15 +2,23 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.0.14 - 2026-12-12
 
 ### Added
 
 - A button in the workspace view collapses or expands every group at once.
 - Repositories imported into a workspace that already has some go to a "Recently imported" group unless another is chosen, and the list shows them selected right after.
+- The terminal panel has tabs: several shells per repository, each closed on its own, with a button to clear the screen. Shells keep running while the panel is hidden or another repository is open, and end with their tab or their repository.
+- A terminal can start any shell found on the computer, from a menu beside the new terminal button: the shells of `/etc/shells` on Linux and macOS, and PowerShell, Windows PowerShell, Command Prompt, Git Bash and WSL on Windows. Settings choose the default shell, or a command of your own, and the terminal font.
+- Git submodules are found when importing a folder, and they open in their own tab from the Submodules section of the repository view. In the import dialog they are marked and left unselected, and workspace rules leave them out.
+
+### Changed
+
+- Settings are grouped in sections that open and close: Workspaces, Commits, Terminal and Updates. Each section saves on its own and shows its own errors, so a problem in one no longer blocks the others.
 
 ### Fixed
 
+- The integrated terminal shows the icons and separators of prompts such as powerlevel10k when a patched (Nerd) font is installed, starts at the size of its panel, no longer shows a second scrollbar or uneven margins, and uses colours that stay readable in the light theme.
 - Branch and tag names are no longer cut off unseen in the graph: a commit with several refs shows the first one and a +N count, with all of them in its tooltip.
 
 ## 0.0.13 - 2026-12-12

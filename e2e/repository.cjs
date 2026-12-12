@@ -116,13 +116,51 @@ async function step(name, work) {
     await page.locator('.toolbar button', { hasText: 'Terminal' }).click()
     // Type only once the shell has answered, which the terminal marks on its element; reading the
     // prompt from the page depends on how xterm renders. Then wait for the file instead of sleeping.
-    await page.locator('.terminal[data-ready]').waitFor({ timeout: 30000 })
+    await page.locator('.terminal-panel[data-ready]').waitFor({ timeout: 30000 })
     await page.locator('.xterm').click()
     await page.keyboard.type('touch from-terminal.marker\n')
     const marker = path.join(repo, 'from-terminal.marker')
     await until(() => fs.existsSync(marker), 'the command to run in the terminal', { timeout: 20000 })
     await shot('5-terminal')
     git('ls-files', '--error-unmatch', '--others', 'from-terminal.marker')
+  })
+
+  await step('terminals keep running while hidden, open in tabs and close with their shell', async () => {
+    const typeIn = async (text) => {
+      await page.locator('.terminal-host .xterm').click()
+      await page.keyboard.type(`${text}\n`)
+    }
+    const made = (name) => until(() => fs.existsSync(path.join(repo, name)), `${name} to be written`, { timeout: 20000 })
+    const toggle = page.locator('.toolbar button', { hasText: 'Terminal' })
+    await typeIn('ARBOR_KEPT=yes')
+    await toggle.click()
+    await page.locator('.terminal-view').waitFor({ state: 'detached' })
+    await toggle.click()
+    await page.locator('.terminal-tab.active', { hasText: /^sh$/ }).waitFor()
+    // The same shell is back: it still has the variable set before the panel was hidden.
+    await typeIn('[ "$ARBOR_KEPT" = yes ] && touch kept.marker')
+    await made('kept.marker')
+    await page.locator('button[aria-label="New terminal"]').click()
+    await page.locator('.terminal-tab.active', { hasText: /^sh 2$/ }).waitFor()
+    await page.locator('.terminal-panel[data-ready]').waitFor({ timeout: 30000 })
+    await typeIn('[ -z "$ARBOR_KEPT" ] && touch second.marker')
+    await made('second.marker')
+    await shot('6-terminal-tabs')
+    // The menu beside the + lists the shells found here; any of them opens in a tab of its own.
+    await page.locator('button[aria-label="New terminal with another shell"]').click()
+    await page.locator('ul.menu li[role=menuitem]', { hasText: '(default)' }).click()
+    await page.locator('.terminal-tab.active', { hasText: /^sh 3$/ }).waitFor()
+    await page.locator('.terminal-tab.active .tab-close').click()
+    await until(async () => (await page.locator('.terminal-tab').count()) === 2, 'the third tab to close')
+    await page.locator('.terminal-tab', { hasText: /^sh$/ }).click()
+    await typeIn('touch first-again.marker')
+    await made('first-again.marker')
+    // A shell that ends closes its tab, and closing the last tab hides the panel.
+    await typeIn('exit')
+    await until(async () => (await page.locator('.terminal-tab').count()) === 1, 'the tab of the ended shell to close')
+    await page.locator('.terminal-tab.active', { hasText: /^sh 2$/ }).waitFor()
+    await page.locator('.terminal-tab.active .tab-close').click()
+    await page.locator('.terminal-view').waitFor({ state: 'detached' })
   })
 
   await step('reflog panel shows entries', async () => {

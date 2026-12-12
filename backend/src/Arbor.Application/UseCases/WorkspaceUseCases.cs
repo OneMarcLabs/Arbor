@@ -64,9 +64,9 @@ public sealed class RemoveGroupUseCase(IWorkspaceStore store) : CommandUseCase<R
 }
 
 public sealed record ScanForRepositories(string Root, int MaxDepth = 6);
-public sealed class ScanForRepositoriesUseCase(IRepositoryScanner scanner) : IUseCase<ScanForRepositories, IReadOnlyList<string>>
+public sealed class ScanForRepositoriesUseCase(IRepositoryScanner scanner) : IUseCase<ScanForRepositories, IReadOnlyList<FoundRepository>>
 {
-    public Task<IReadOnlyList<string>> ExecuteAsync(ScanForRepositories i, CancellationToken ct) => scanner.FindRepositoriesAsync(i.Root, i.MaxDepth, ct);
+    public Task<IReadOnlyList<FoundRepository>> ExecuteAsync(ScanForRepositories i, CancellationToken ct) => scanner.FindRepositoriesAsync(i.Root, i.MaxDepth, ct);
 }
 
 public sealed record ImportRepositories(string WorkspaceId, string GroupId, IReadOnlyList<string> Paths);

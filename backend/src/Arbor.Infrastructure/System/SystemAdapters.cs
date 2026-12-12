@@ -13,26 +13,27 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
 {
     private static readonly HashSet<string> IgnoredDirectories = new(StringComparer.Ordinal) { "node_modules", "bin", "obj", "target", "dist", "build", "out" };
 
-    public Task<IReadOnlyList<string>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct) =>
-        Task.Run<IReadOnlyList<string>>(() =>
+    public Task<IReadOnlyList<FoundRepository>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct) =>
+        Task.Run<IReadOnlyList<FoundRepository>>(() =>
         {
             if (!Directory.Exists(root))
             {
                 throw new OperationFailedException($"Folder not found: {root}");
             }
 
-            var found = new List<string>();
+            var found = new List<FoundRepository>();
             Walk(new DirectoryInfo(root), maxDepth, found, ct);
-            found.Sort(StringComparer.Ordinal);
+            found.Sort((a, b) => StringComparer.Ordinal.Compare(a.Path, b.Path));
             return found;
         }, ct);
 
-    private static void Walk(DirectoryInfo directory, int depth, List<string> found, CancellationToken ct)
+    private static void Walk(DirectoryInfo directory, int depth, List<FoundRepository> found, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (Path.Exists(Path.Join(directory.FullName, ".git")))
         {
-            found.Add(directory.FullName);
+            found.Add(new FoundRepository(directory.FullName, Submodule: false));
+            AddSubmodules(directory.FullName, found, ct);
             return;
         }
 
@@ -57,6 +58,53 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
             // Unreadable folders are not repositories we can manage.
         }
     }
+
+    /// <summary>
+    /// Adds the initialised submodules declared in the repository's .gitmodules, recursively.
+    /// A submodule has a .git file pointing into the parent's .git/modules, and is its own repository.
+    /// Only declared submodules are followed, so other nested clones are still left out.
+    /// </summary>
+    private static void AddSubmodules(string repository, List<FoundRepository> found, CancellationToken ct)
+    {
+        string[] lines;
+        try
+        {
+            var file = Path.Join(repository, ".gitmodules");
+            if (!File.Exists(file))
+            {
+                return;
+            }
+
+            lines = File.ReadAllLines(file);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException)
+        {
+            return;
+        }
+
+        foreach (var relative in ParseGitmodulePaths(lines))
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = Path.GetFullPath(Path.Join(repository, relative.Replace('/', Path.DirectorySeparatorChar)));
+            var insideRepository = path.StartsWith(repository.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            if (insideRepository && !found.Exists(known => known.Path == path) && Path.Exists(Path.Join(path, ".git")))
+            {
+                found.Add(new FoundRepository(path, Submodule: true));
+                AddSubmodules(path, found, ct);
+            }
+        }
+    }
+
+    /// <summary>Reads the <c>path = ...</c> values of a .gitmodules file.</summary>
+    public static IReadOnlyList<string> ParseGitmodulePaths(IEnumerable<string> lines) =>
+        lines
+            .Select(line => line.Trim())
+            .Where(line => !line.StartsWith('#') && !line.StartsWith(';'))
+            .Select(line => line.Split('=', 2))
+            .Where(parts => parts.Length == 2 && parts[0].Trim().Equals("path", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => parts[1].Trim().Trim('"'))
+            .Where(path => path.Length > 0)
+            .ToList();
 }
 
 public sealed class VsCodeLauncher : IEditorLauncher

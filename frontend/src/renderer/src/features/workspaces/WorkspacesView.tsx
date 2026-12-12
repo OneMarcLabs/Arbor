@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { BatchAction, RepoOverview, Workspace } from '../../../../shared/types'
+import type { BatchAction, FoundRepository, RepoOverview, Workspace } from '../../../../shared/types'
 import { api, errorMessage, rpc } from '../../api'
 import { Icon, type IconName } from '../../components/Icon'
 import { openMenu } from '../../components/Overlays'
@@ -354,9 +354,10 @@ export function WorkspacesView() {
     const root = await api.pickFolder()
     if (!root || !active) return
     try {
-      const scanned = await rpc<string[]>('ScanForRepositories', { root })
+      const scanned = await rpc<FoundRepository[]>('ScanForRepositories', { root })
       // Only Linux tells the case of a path apart.
-      const found = notInWorkspace(scanned, active, api.platform !== 'linux')
+      const fresh = new Set(notInWorkspace(scanned.map((found) => found.path), active, api.platform !== 'linux'))
+      const found = scanned.filter((item) => fresh.has(item.path))
       setImportRequest({ root, found, known: scanned.length - found.length })
     } catch (error) {
       showError(errorMessage(error))
