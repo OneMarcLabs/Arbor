@@ -125,7 +125,7 @@ button.link:hover:not(:disabled) { background: none; text-decoration: underline;
 .sort { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); }
 .sort select { width: auto; }
 .group-toggle { width: 16px; justify-content: center; padding: 2px; background: none; border: 0; color: var(--muted); }
-.group-toggle.open svg { transform: rotate(90deg); }
+.group-toggle.open svg, .collapse-all.open svg { transform: rotate(90deg); }
 
 .banner { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--selected); flex: none; }
 
