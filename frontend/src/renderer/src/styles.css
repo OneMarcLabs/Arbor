@@ -212,8 +212,13 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .blame td { padding: 0 8px; white-space: pre; }
 .plain li { padding: 3px 12px; cursor: default; }
 .bottom { height: 260px; border-top: 1px solid var(--border); background: var(--panel); overflow: auto; flex: none; }
-.terminal { height: 100%; padding: 4px; background: var(--terminal-bg); }
-.terminal .xterm-viewport { background-color: var(--terminal-bg) !important; }
+.terminal-panel { height: 100%; background: var(--terminal-bg); overflow: hidden; }
+/* The padding is on xterm's element: that is where the fit of rows and columns discounts it. */
+.terminal-panel .xterm { padding: 6px 4px 6px 10px; }
+/* xterm draws its own scrollbar; the native one of the viewport would show beside it. */
+.terminal-panel .xterm-viewport { background-color: var(--terminal-bg) !important; scrollbar-width: none; }
+.terminal-panel .xterm-viewport::-webkit-scrollbar { display: none; }
+.terminal-panel .xterm-rows { font-variant-ligatures: none; }
 
 .workspace-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .batch-bar { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }

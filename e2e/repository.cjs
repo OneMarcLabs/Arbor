@@ -116,7 +116,7 @@ async function step(name, work) {
     await page.locator('.toolbar button', { hasText: 'Terminal' }).click()
     // Type only once the shell has answered, which the terminal marks on its element; reading the
     // prompt from the page depends on how xterm renders. Then wait for the file instead of sleeping.
-    await page.locator('.terminal[data-ready]').waitFor({ timeout: 30000 })
+    await page.locator('.terminal-panel[data-ready]').waitFor({ timeout: 30000 })
     await page.locator('.xterm').click()
     await page.keyboard.type('touch from-terminal.marker\n')
     const marker = path.join(repo, 'from-terminal.marker')

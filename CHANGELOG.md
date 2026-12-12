@@ -12,6 +12,7 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ### Fixed
 
+- The integrated terminal shows the icons and separators of prompts such as powerlevel10k when a patched (Nerd) font is installed, starts at the size of its panel, no longer shows a second scrollbar or uneven margins, and uses colours that stay readable in the light theme.
 - Branch and tag names are no longer cut off unseen in the graph: a commit with several refs shows the first one and a +N count, with all of them in its tooltip.
 
 ## 0.0.13 - 2026-12-12
