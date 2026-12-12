@@ -22,7 +22,9 @@ const launch = async () => {
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   const feed = page.locator('input[type=url]')
-  const save = page.getByRole('button', { name: 'Save' })
+  // Each section saves on its own; these are the ones of Updates and of Terminal.
+  const sectionOf = (target, title) => target.locator('.settings-section', { has: target.locator('.settings-section-head strong', { hasText: title }) })
+  const save = sectionOf(page, 'Updates').getByRole('button', { name: 'Save' })
 
   await step('a development copy explains that it does not update itself', async () => {
     const hint = await page.locator('.setting', { hasText: 'Update channel' }).locator('small').innerText()
@@ -65,12 +67,30 @@ const launch = async () => {
     await shell.selectOption('__command__')
     await page.getByLabel('Terminal shell command').fill('  /bin/sh -i ')
     await page.getByLabel('Terminal font').fill('Hack; }')
-    await page.getByRole('button', { name: 'Save' }).click()
-    await page.locator('.error, .toast, [role=alert]', { hasText: 'terminal font' }).first().waitFor()
+    const saveTerminal = sectionOf(page, 'Terminal').getByRole('button', { name: 'Save' })
+    await saveTerminal.click()
+    // The refusal shows in the section it belongs to, not in a message over the window.
+    await sectionOf(page, 'Terminal').locator('[role=alert]', { hasText: 'terminal font' }).waitFor()
+    if (await page.locator('.toast').count()) throw new Error('the failure also showed as a toast')
     await page.getByLabel('Terminal font').fill('"DejaVu Sans Mono", monospace')
-    await page.getByRole('button', { name: 'Save' }).click()
+    await saveTerminal.click()
     await page.locator('text=Saved').waitFor()
     if (stored().terminalShell !== '/bin/sh -i' || stored().terminalFont !== '"DejaVu Sans Mono", monospace') throw new Error(JSON.stringify(stored()))
+  })
+  await step('a section saves only its own fields, and closes and opens', async () => {
+    // An unfinished edit in Updates is not written when Workspaces is saved.
+    await feed.fill('https://unsaved.example.com/')
+    await page.locator('.setting input[type=number]').fill('9')
+    await sectionOf(page, 'Workspaces').getByRole('button', { name: 'Save' }).click()
+    await sectionOf(page, 'Workspaces').locator('text=Saved').waitFor()
+    if (stored().batchConcurrency !== 9 || stored().updateFeedUrl !== 'https://mirror.example.com/arbor/') throw new Error(JSON.stringify(stored()))
+    await feed.fill('https://mirror.example.com/arbor/')
+    const head = sectionOf(page, 'Commits').locator('.settings-section-head')
+    if ((await head.getAttribute('aria-expanded')) !== 'true') throw new Error('sections do not start open')
+    await head.click()
+    await sectionOf(page, 'Commits').locator('.settings-section-body').waitFor({ state: 'detached' })
+    if ((await page.locator('.settings-section-body').count()) !== 3) throw new Error('other sections closed too')
+    await page.screenshot({ path: `${shots}/settings-sections.png` })
   })
   await step('the feed and the channel survive a restart', async () => {
     await app.close()
@@ -78,13 +98,15 @@ const launch = async () => {
     if ((await page.locator('input[type=url]').inputValue()) !== 'https://mirror.example.com/arbor/') throw new Error(await page.locator('input[type=url]').inputValue())
     if ((await page.locator('.setting', { hasText: 'Update channel' }).locator('select').inputValue()) !== 'develop') throw new Error('the channel was not kept')
     // A saved shell that is not in the list comes back as a command.
+    // The section closed before the restart is still closed, and the others are open.
+    if ((await sectionOf(page, 'Commits').locator('.settings-section-head').getAttribute('aria-expanded')) !== 'false') throw new Error('the closed section opened again')
     await page.getByLabel('Terminal shell command').waitFor()
     if ((await page.getByLabel('Terminal shell command').inputValue()) !== '/bin/sh -i') throw new Error('the shell was not kept')
     if ((await page.getByLabel('Terminal font').inputValue()) !== '"DejaVu Sans Mono", monospace') throw new Error('the font was not kept')
   })
   await step('"Use the built-in feed" clears it', async () => {
     await page.getByRole('button', { name: 'Use the built-in feed' }).click()
-    await page.getByRole('button', { name: 'Save' }).click()
+    await sectionOf(page, 'Updates').getByRole('button', { name: 'Save' }).click()
     await page.locator('text=Saved').waitFor()
     if (stored().updateFeedUrl !== null) throw new Error(JSON.stringify(stored()))
   })
