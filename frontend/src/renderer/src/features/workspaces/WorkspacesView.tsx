@@ -10,6 +10,7 @@ import { useUi, type MenuItem } from '../../stores/ui'
 import { allRepositories, useWorkspaces } from '../../stores/workspaces'
 import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '../repository/actions'
 import { ImportDialog, type ImportRequest } from './ImportDialog'
+import { notInWorkspace } from './importing'
 import { RulesDialog } from './RulesDialog'
 import { buildListing, countByFilter, moveFocus, parentGroupIndex, parentOf, repositoriesBetween, type ListItem, type RepoFilter, type RepoSort } from './listing'
 
@@ -349,9 +350,12 @@ export function WorkspacesView() {
 
   const importFolder = async () => {
     const root = await api.pickFolder()
-    if (!root) return
+    if (!root || !active) return
     try {
-      setImportRequest({ root, found: await rpc<string[]>('ScanForRepositories', { root }) })
+      const scanned = await rpc<string[]>('ScanForRepositories', { root })
+      // Only Linux tells the case of a path apart.
+      const found = notInWorkspace(scanned, active, api.platform !== 'linux')
+      setImportRequest({ root, found, known: scanned.length - found.length })
     } catch (error) {
       showError(errorMessage(error))
     }

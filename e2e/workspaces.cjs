@@ -94,6 +94,16 @@ const server = http.createServer((request, response) => {
     await page.waitForFunction(() => document.querySelectorAll('.repo-row').length === 3)
   })
 
+  await step('importing the same folder again offers nothing that is already in the workspace', async () => {
+    await page.locator('button', { hasText: 'Import folder' }).click()
+    await page.locator('.dialog p.muted', { hasText: '0 found' }).waitFor()
+    await page.locator('.dialog p.muted', { hasText: '3 more already in this workspace' }).waitFor()
+    if ((await page.locator('.check-list li').count()) !== 0) throw new Error('repositories offered again')
+    if (!(await page.locator('.dialog button.primary', { hasText: 'Import 0' }).isDisabled())) throw new Error('import should be disabled')
+    await page.locator('.dialog button', { hasText: 'Cancel' }).click()
+    await page.locator('.dialog').waitFor({ state: 'detached' })
+  })
+
   await step('overview shows branch and sync state per repository', async () => {
     const row = (name) => page.locator('.repo-row', { hasText: name })
     await row('alpha').locator('.behind', { hasText: '↓1' }).waitFor()

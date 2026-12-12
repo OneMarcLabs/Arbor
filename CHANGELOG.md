@@ -4,6 +4,10 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ## Unreleased
 
+### Changed
+
+- Importing a folder only offers the repositories that the workspace does not have yet, and says how many it left out.
+
 ### Fixed
 
 - The integrated terminal no longer opens blank now and then: the first output of the shell could arrive before the terminal was ready to show it.

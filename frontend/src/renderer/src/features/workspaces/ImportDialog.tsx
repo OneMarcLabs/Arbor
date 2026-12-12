@@ -4,7 +4,10 @@ import { useWorkspaces } from '../../stores/workspaces'
 
 export interface ImportRequest {
   root: string
+  /** The repositories the workspace does not have yet. */
   found: string[]
+  /** How many of the scanned repositories were left out for being in the workspace already. */
+  known: number
 }
 
 export function ImportDialog({ workspace, request, onClose }: { workspace: Workspace; request: ImportRequest; onClose: () => void }) {
@@ -24,7 +27,10 @@ export function ImportDialog({ workspace, request, onClose }: { workspace: Works
     <div className="overlay">
       <div className="dialog wide">
         <h2>Import repositories</h2>
-        <p className="muted">{request.found.length} found in {request.root}</p>
+        <p className="muted">
+          {request.found.length} found in {request.root}
+          {request.known > 0 && `, ${request.known} more already in this workspace`}
+        </p>
         <label>
           Group
           <select value={groupId} onChange={(event) => setGroupId(event.target.value)}>
