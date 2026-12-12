@@ -9,6 +9,8 @@ import { useRepository } from '../../stores/repository'
 import { useUi, type MenuItem } from '../../stores/ui'
 import { allRepositories, useWorkspaces } from '../../stores/workspaces'
 import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '../repository/actions'
+import { DependenciesDialog } from './DependenciesDialog'
+import { useDependencies } from './dependencies'
 import { ImportDialog, type Imported, type ImportRequest } from './ImportDialog'
 import { notInWorkspace } from './importing'
 import { RulesDialog } from './RulesDialog'
@@ -66,7 +68,8 @@ function repoMenu(workspace: Workspace, path: string, selected: string[], batchR
       { label: 'Open in VS Code', run: () => openInEditor(path) },
       { label: fileManagerLabel, run: () => showInFileManager(path) },
       { label: 'Open in GitLab', run: () => openOnWeb(path) },
-      { label: 'Copy path', run: () => void api.copy(path) }
+      { label: 'Copy path', run: () => void api.copy(path) },
+      { label: 'Related repositories...', run: () => useDependencies.getState().show(path) }
     )
   }
   BATCH_BUTTONS.forEach((button, index) =>
@@ -380,6 +383,20 @@ export function WorkspacesView() {
     setReveal(imported.paths)
   }
 
+  // The related repositories are shown and selected together, ready for a batch action.
+  const dependencies = useDependencies((s) => s.request)
+  const selectRelated = (paths: string[], focus: string) => {
+    useDependencies.getState().close()
+    if (!active) return
+    const wanted = new Set(paths)
+    const present = active.groups.flatMap((group) => group.repositories).filter((path) => wanted.has(path))
+    if (search) setSearch('')
+    if (filter !== 'all') setFilter('all')
+    for (const group of active.groups) if (collapsed.includes(group.id) && group.repositories.some((path) => wanted.has(path))) toggleCollapsed(group.id)
+    setSelected(present)
+    setReveal([focus])
+  }
+
   useEffect(() => {
     if (!reveal) return
     const last = listing.items.findLast((item) => item.kind === 'repo' && reveal.includes(item.path))
@@ -443,6 +460,7 @@ export function WorkspacesView() {
               {active.rulesFile && (
                 <button onClick={() => setRulesFile(active.rulesFile ?? null)}><Icon name="refresh" /> Re-apply rules</button>
               )}
+              <button onClick={() => useDependencies.getState().show(null)} title="How the repositories of this workspace depend on each other"><Icon name="globe" /> Dependencies</button>
               <button onClick={() => void importFolder()}><Icon name="folder" /> Import folder</button>
               <button onClick={() => void addGroup()}><Icon name="plus" /> Group</button>
               <button onClick={() => void refreshOverviews()}><Icon name="refresh" /> Refresh</button>
@@ -513,6 +531,7 @@ export function WorkspacesView() {
         )}
       </div>
       {rulesFile && <RulesDialog rulesFile={rulesFile} onClose={() => setRulesFile(null)} />}
+      {dependencies && active && <DependenciesDialog key={dependencies.focus ?? ''} workspace={active} focus={dependencies.focus} onSelect={selectRelated} onClose={useDependencies.getState().close} />}
       {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={afterImport} />}
     </div>
   )

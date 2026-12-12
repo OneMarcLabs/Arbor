@@ -2,6 +2,12 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Dependencies of a workspace: a map of which repositories use the packages others publish, read from .NET project files and package.json files. It opens from the workspace toolbar or from the menu of a repository, shows what a repository depends on and what uses it, and selects a repository together with its related ones for a batch action.
+
 ## 0.0.14 - 2026-12-12
 
 ### Added

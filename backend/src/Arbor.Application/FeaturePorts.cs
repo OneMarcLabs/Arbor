@@ -33,6 +33,12 @@ public interface IRepositoryScanner
     Task<IReadOnlyList<FoundRepository>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct);
 }
 
+public interface IManifestReader
+{
+    /// <summary>Reads the project files of a repository. A repository that cannot be read has nothing to say.</summary>
+    Task<PackageManifest> ReadAsync(string repository, CancellationToken ct);
+}
+
 public interface IRuleFileReader
 {
     /// <summary>Reads a workspace rule set. A relative root is resolved against the file's folder.</summary>

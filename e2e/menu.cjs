@@ -29,7 +29,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
   await step('single repository: same actions as the toolbar, plus open and move', async () => {
     await row('alpha').click({ button: 'right' })
     const labels = await menu.locator('li[role=menuitem]').allInnerTexts()
-    const expected = ['Open', 'Open in VS Code', 'Open in file manager', 'Open in GitLab', 'Copy path', 'Fetch', 'Pull', 'Push', 'Switch branch...', 'New branch...', 'Stash', 'Pop', 'Move to group', 'Remove from workspace']
+    const expected = ['Open', 'Open in VS Code', 'Open in file manager', 'Open in GitLab', 'Copy path', 'Related repositories...', 'Fetch', 'Pull', 'Push', 'Switch branch...', 'New branch...', 'Stash', 'Pop', 'Move to group', 'Remove from workspace']
     if (JSON.stringify(labels.map((l) => l.trim())) !== JSON.stringify(expected)) throw new Error(labels.join(' | '))
   })
   await step('hovered item uses the accent colours', async () => {

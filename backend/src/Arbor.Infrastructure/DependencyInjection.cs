@@ -29,6 +29,7 @@ public static class DependencyInjection
             .AddSingleton<ISettingsStore, JsonSettingsStore>()
             .AddSingleton<IRepositoryScanner, FileSystemRepositoryScanner>()
             .AddSingleton<IRuleFileReader, JsonRuleFileReader>()
+            .AddSingleton<IManifestReader, GitManifestReader>()
             .AddSingleton<IEditorLauncher, VsCodeLauncher>()
             .AddSingleton<ICredentialStore>(provider => new GitCredentialStore(provider.GetRequiredService<GitCli>(), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
             .AddSingleton<ITokenVerifier>(_ => new GitLabTokenVerifier(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }));
