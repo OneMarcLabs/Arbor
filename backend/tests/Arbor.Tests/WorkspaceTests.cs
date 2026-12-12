@@ -1,3 +1,4 @@
+using Arbor.Application;
 using Arbor.Application.UseCases;
 using Arbor.Domain;
 using Arbor.Infrastructure.Git;
@@ -82,7 +83,7 @@ public sealed class WorkspaceTests : IDisposable
         Directory.CreateDirectory(Path.Join(_root, "too", "deep", "c", ".git"));
 
         var found = await new FileSystemRepositoryScanner().FindRepositoriesAsync(_root, 2, Ct);
-        Assert.Equal([Path.Join(_root, "a"), Path.Join(_root, "group", "b")], found);
+        Assert.Equal([new FoundRepository(Path.Join(_root, "a"), false), new FoundRepository(Path.Join(_root, "group", "b"), false)], found);
     }
 
     [Fact]
@@ -115,7 +116,12 @@ public sealed class WorkspaceTests : IDisposable
         var found = await new FileSystemRepositoryScanner().FindRepositoriesAsync(_root, 2, Ct);
 
         Assert.Equal(
-            [super, Path.Join(super, "core"), Path.Join(super, "core", "inner"), Path.Join(super, "web", "app")],
+            [
+                new FoundRepository(super, false),
+                new FoundRepository(Path.Join(super, "core"), true),
+                new FoundRepository(Path.Join(super, "core", "inner"), true),
+                new FoundRepository(Path.Join(super, "web", "app"), true),
+            ],
             found);
     }
 

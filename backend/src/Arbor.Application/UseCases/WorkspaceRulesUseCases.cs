@@ -13,7 +13,8 @@ public sealed class WorkspaceRulePlanner(IRuleFileReader reader, IRepositoryScan
         var set = await reader.ReadAsync(rulesFile, ct);
         var book = RuleBook.Compile(set);
         var root = Path.GetFullPath(string.IsNullOrWhiteSpace(rootOverride) ? set.Root : rootOverride);
-        var repositories = await scanner.FindRepositoriesAsync(root, ScanDepth, ct);
+        // Rules place the repositories of a platform. A submodule comes with the repository that declares it.
+        var repositories = (await scanner.FindRepositoriesAsync(root, ScanDepth, ct)).Where(found => !found.Submodule).Select(found => found.Path).ToList();
         return (set, root, repositories.Count, book.Plan(root, repositories, set.Unmatched));
     }
 }

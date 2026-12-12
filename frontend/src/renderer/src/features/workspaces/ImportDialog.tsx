@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import type { Workspace } from '../../../../shared/types'
+import type { FoundRepository, Workspace } from '../../../../shared/types'
 import { useWorkspaces } from '../../stores/workspaces'
 
 export interface ImportRequest {
   root: string
-  found: string[]
+  found: FoundRepository[]
 }
 
 export function ImportDialog({ workspace, request, onClose }: { workspace: Workspace; request: ImportRequest; onClose: () => void }) {
   const mutate = useWorkspaces((s) => s.mutate)
-  const [chosen, setChosen] = useState<string[]>(request.found)
+  const paths = request.found.map((found) => found.path)
+  // A submodule follows the commit its parent records, so it only joins batch operations when asked to.
+  const [chosen, setChosen] = useState<string[]>(request.found.filter((found) => !found.submodule).map((found) => found.path))
   const [groupId, setGroupId] = useState(workspace.groups[0]?.id ?? '')
   const allChosen = request.found.length > 0 && chosen.length === request.found.length
 
@@ -41,15 +43,16 @@ export function ImportDialog({ workspace, request, onClose }: { workspace: Works
             }}
             checked={allChosen}
             disabled={request.found.length === 0}
-            onChange={() => setChosen(allChosen ? [] : request.found)}
+            onChange={() => setChosen(allChosen ? [] : paths)}
           />
           Select all ({chosen.length} of {request.found.length})
         </label>
         <ul className="check-list">
-          {request.found.map((path) => (
+          {request.found.map(({ path, submodule }) => (
             <li key={path}>
               <label>
                 <input type="checkbox" checked={chosen.includes(path)} onChange={() => toggle(path)} /> {path.slice(request.root.length + 1) || path}
+                {submodule && <span className="badge">submodule</span>}
               </label>
             </li>
           ))}

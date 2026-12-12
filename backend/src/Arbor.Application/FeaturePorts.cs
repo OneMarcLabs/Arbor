@@ -25,9 +25,12 @@ public interface ISettingsStore
     Task SaveAsync(AppSettings settings, CancellationToken ct);
 }
 
+/// <summary>A repository found by a scan. A submodule lives inside the repository that declares it.</summary>
+public sealed record FoundRepository(string Path, bool Submodule);
+
 public interface IRepositoryScanner
 {
-    Task<IReadOnlyList<string>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct);
+    Task<IReadOnlyList<FoundRepository>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct);
 }
 
 public interface IRuleFileReader

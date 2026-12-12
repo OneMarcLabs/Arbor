@@ -19,7 +19,7 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
   const submodule = (name) => submodules.locator('li', { hasText: new RegExp(`^${name.replace('/', '\\/')}$`) })
   const normalised = (value) => (value ?? '').replaceAll('\\', '/')
 
-  await step('importing a folder finds the initialised submodules and leaves out the others', async () => {
+  await step('importing a folder finds the initialised submodules, marked and left for the user to choose', async () => {
     await page.waitForSelector('.workspaces')
     await page.locator('button.link', { hasText: 'New workspace' }).click()
     await page.fill('.dialog input', 'Platform')
@@ -28,10 +28,15 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
     await page.locator('button', { hasText: 'Import folder' }).click()
     await page.waitForSelector('.check-list')
     // Compared by their ends: on Windows the temporary folder can be spelled short (8.3) in one place and long in another.
-    const found = (await page.locator('.check-list li').allInnerTexts()).map((text) => normalised(text.trim())).sort()
-    const expected = ['plain', 'platform', 'platform/libs/core']
+    const found = (await page.locator('.check-list li').allInnerTexts()).map((text) => normalised(text.replace(/\s+/g, ' ').trim())).sort()
+    const expected = ['plain', 'platform', 'platform/libs/core submodule']
     if (found.length !== expected.length || !expected.every((name, i) => found[i] === name || found[i].endsWith(`/${name}`))) throw new Error(JSON.stringify(found))
+    const boxes = page.locator('.check-list input[type=checkbox]')
+    const checked = await boxes.evaluateAll((nodes) => nodes.map((node) => node.checked))
+    if (JSON.stringify(checked) !== JSON.stringify([true, true, false])) throw new Error(`selected: ${JSON.stringify(checked)}`)
+    await page.locator('.dialog button.primary', { hasText: 'Import 2' }).waitFor()
     await page.screenshot({ path: path.join(shots, 'submodules-import.png') })
+    await page.locator('.check-list li', { hasText: 'submodule' }).locator('input').check()
     await page.locator('.dialog button.primary', { hasText: 'Import 3' }).click()
     await page.waitForFunction(() => document.querySelectorAll('.repo-row').length === 3)
   })

@@ -13,26 +13,26 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
 {
     private static readonly HashSet<string> IgnoredDirectories = new(StringComparer.Ordinal) { "node_modules", "bin", "obj", "target", "dist", "build", "out" };
 
-    public Task<IReadOnlyList<string>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct) =>
-        Task.Run<IReadOnlyList<string>>(() =>
+    public Task<IReadOnlyList<FoundRepository>> FindRepositoriesAsync(string root, int maxDepth, CancellationToken ct) =>
+        Task.Run<IReadOnlyList<FoundRepository>>(() =>
         {
             if (!Directory.Exists(root))
             {
                 throw new OperationFailedException($"Folder not found: {root}");
             }
 
-            var found = new List<string>();
+            var found = new List<FoundRepository>();
             Walk(new DirectoryInfo(root), maxDepth, found, ct);
-            found.Sort(StringComparer.Ordinal);
+            found.Sort((a, b) => StringComparer.Ordinal.Compare(a.Path, b.Path));
             return found;
         }, ct);
 
-    private static void Walk(DirectoryInfo directory, int depth, List<string> found, CancellationToken ct)
+    private static void Walk(DirectoryInfo directory, int depth, List<FoundRepository> found, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (Path.Exists(Path.Join(directory.FullName, ".git")))
         {
-            found.Add(directory.FullName);
+            found.Add(new FoundRepository(directory.FullName, Submodule: false));
             AddSubmodules(directory.FullName, found, ct);
             return;
         }
@@ -64,7 +64,7 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
     /// A submodule has a .git file pointing into the parent's .git/modules, and is its own repository.
     /// Only declared submodules are followed, so other nested clones are still left out.
     /// </summary>
-    private static void AddSubmodules(string repository, List<string> found, CancellationToken ct)
+    private static void AddSubmodules(string repository, List<FoundRepository> found, CancellationToken ct)
     {
         string[] lines;
         try
@@ -87,9 +87,9 @@ public sealed class FileSystemRepositoryScanner : IRepositoryScanner
             ct.ThrowIfCancellationRequested();
             var path = Path.GetFullPath(Path.Join(repository, relative.Replace('/', Path.DirectorySeparatorChar)));
             var insideRepository = path.StartsWith(repository.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-            if (insideRepository && !found.Contains(path, StringComparer.Ordinal) && Path.Exists(Path.Join(path, ".git")))
+            if (insideRepository && !found.Exists(known => known.Path == path) && Path.Exists(Path.Join(path, ".git")))
             {
-                found.Add(path);
+                found.Add(new FoundRepository(path, Submodule: true));
                 AddSubmodules(path, found, ct);
             }
         }

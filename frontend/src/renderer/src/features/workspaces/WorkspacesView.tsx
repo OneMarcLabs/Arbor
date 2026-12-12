@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { BatchAction, RepoOverview, Workspace } from '../../../../shared/types'
+import type { BatchAction, FoundRepository, RepoOverview, Workspace } from '../../../../shared/types'
 import { api, errorMessage, rpc } from '../../api'
 import { Icon, type IconName } from '../../components/Icon'
 import { openMenu } from '../../components/Overlays'
@@ -351,7 +351,7 @@ export function WorkspacesView() {
     const root = await api.pickFolder()
     if (!root) return
     try {
-      setImportRequest({ root, found: await rpc<string[]>('ScanForRepositories', { root }) })
+      setImportRequest({ root, found: await rpc<FoundRepository[]>('ScanForRepositories', { root }) })
     } catch (error) {
       showError(errorMessage(error))
     }
