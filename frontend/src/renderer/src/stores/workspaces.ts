@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { BatchAction, BatchItemResult, BatchItemState, BatchPlanItem, BatchProgress, RepoOverview, Workspace } from '../../../shared/types'
 import { api, errorMessage, rpc } from '../api'
 import { collapseAll, type RepoFilter, type RepoSort } from '../features/workspaces/listing'
+import { useGraphs } from '../features/workspaces/graphs'
 import { useUi } from './ui'
 
 const PROGRESS_FLUSH_MS = 150
@@ -190,6 +191,7 @@ export const useWorkspaces = create<WorkspacesState>((set, get) => {
           set({ batch: clean ? null : { ...current, phase: 'done', hidden: false, items: Object.fromEntries(results.map((item) => [item.repo, { state: item.state, message: item.message }])) } })
         }
         useUi.getState().notify(summary)
+        void useGraphs.getState().rebuildStale(results.filter((item) => item.state === 'succeeded').map((item) => item.repo))
       } catch (error) {
         fail(error)
         const current = get().batch

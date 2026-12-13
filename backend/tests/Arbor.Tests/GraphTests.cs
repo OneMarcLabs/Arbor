@@ -142,6 +142,46 @@ public sealed class GraphTests : IDisposable
     }
 
     [Fact]
+    public async Task RebuildsStaleGraphsOfTheRepositoriesGivenOnlyWhenTheSettingAsksForIt()
+    {
+        var workspaces = new JsonWorkspaceStore(Data);
+        var platform = Workspace.Create("Platform");
+        var other = Workspace.Create("Other");
+        await workspaces.UpdateAsync(_ => [platform.AddRepositories(platform.Groups[0].Id, ["/r/a", "/r/b", "/r/new"]), other.AddRepositories(other.Groups[0].Id, ["/r/a", "/r/c"])], Ct);
+        var heads = new FakeHeads { ["/r/a"] = "a1", ["/r/b"] = "b1", ["/r/c"] = "c1", ["/r/new"] = "n1" };
+        var tool = new FakeTool();
+        var graphs = new FileGraphStore(Data);
+        var reader = new WorkspaceGraphReader(workspaces, graphs, heads);
+        var settings = new JsonSettingsStore(Data);
+        var build = new BuildWorkspaceGraphsUseCase(reader, settings, tool, graphs);
+        var rebuild = new RebuildStaleGraphsUseCase(workspaces, reader, settings, tool, graphs);
+        await build.ExecuteAsync(new BuildWorkspaceGraphs(platform.Id, Repositories: ["/r/a", "/r/b"]), Ct);
+        await build.ExecuteAsync(new BuildWorkspaceGraphs(other.Id), Ct);
+        heads["/r/a"] = "a2";
+        heads["/r/b"] = "b2";
+        heads["/r/c"] = "c2";
+        tool.Built.Clear();
+
+        // Off by default: the graphs stay stale.
+        Assert.Equal(0, (await rebuild.ExecuteAsync(new RebuildStaleGraphs(["/r/a"]), Ct)).Built);
+        Assert.Empty(tool.Built);
+
+        await settings.SaveAsync(AppSettings.Create(AppSettings.DefaultBatchConcurrency, graphifyAutoRebuild: true), Ct);
+        // The repository is in two workspaces and each has its own graph; one that never had a graph gets none.
+        var result = await rebuild.ExecuteAsync(new RebuildStaleGraphs(["/r/a", "/r/new", "/r/unknown"]), Ct);
+        Assert.Equal(2, result.Built);
+        Assert.Empty(result.Failed);
+        Assert.Equal(["/r/a", "/r/a"], tool.Built);
+        var status = await new GetWorkspaceGraphsUseCase(reader).ExecuteAsync(new GetWorkspaceGraphs(platform.Id), Ct);
+        Assert.Equal((1, 1, 1), (status.Current, status.Stale, status.Missing));
+
+        // Nothing left to do for it, and a missing tool is not an error here.
+        Assert.Equal(0, (await rebuild.ExecuteAsync(new RebuildStaleGraphs(["/r/a"]), Ct)).Built);
+        var without = new RebuildStaleGraphsUseCase(workspaces, reader, settings, new FakeTool { Found = false }, graphs);
+        Assert.Equal(0, (await without.ExecuteAsync(new RebuildStaleGraphs(["/r/b"]), Ct)).Built);
+    }
+
+    [Fact]
     public void ReadsTheNodesThatGraphifyListsAsAffected()
     {
         var result = AffectedResult.Parse("""

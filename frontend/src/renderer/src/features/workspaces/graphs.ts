@@ -63,6 +63,8 @@ interface GraphsStore {
   loadStates: (workspaceId: string) => Promise<void>
   /** Opens the graph of a repository in a window of its own, making its page first if needed. */
   view: (workspaceId: string, repository: string) => Promise<void>
+  /** After an action that may have moved these repositories: builds their stale graphs again, if the settings ask for it. */
+  rebuildStale: (repositories: string[]) => Promise<void>
   stop: () => void
 }
 
@@ -117,6 +119,19 @@ export const useGraphs = create<GraphsStore>((set, get) => ({
       if (page.stale) notify(`The code graph of ${name} is older than the commit checked out. Build it again to bring it up to date.`)
     } catch (error) {
       showError(errorMessage(error))
+    }
+  },
+  rebuildStale: async (repositories) => {
+    if (repositories.length === 0) return
+    try {
+      const outcome = await rpc<GraphBuildResult>('RebuildStaleGraphs', { repositories })
+      if (outcome.built === 0 && outcome.failed.length === 0) return
+      // Quiet when it works: the marker in the list is the news. A failure is worth a line.
+      if (outcome.failed.length > 0) useUi.getState().showError(`The code graph of ${repositoryName(outcome.failed[0].repository)} was not rebuilt. ${outcome.failed[0].message}`)
+      const shown = get().statesOf
+      if (shown) void get().loadStates(shown)
+    } catch {
+      // It was not asked for, so it does not get to interrupt.
     }
   },
   stop: () => {

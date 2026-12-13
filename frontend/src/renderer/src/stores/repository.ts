@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { RepositorySnapshot } from '../../../shared/types'
 import { errorMessage, rpc } from '../api'
 import { closeTerminalsOf } from '../features/repository/terminalSessions'
+import { useGraphs } from '../features/workspaces/graphs'
 import { useUi } from './ui'
 
 const TABS_KEY = 'arbor-tabs'
@@ -141,6 +142,7 @@ export const useRepository = create<RepositoryState>((set, get) => ({
     }
     await get().refresh()
     set({ busy: false, activity: null })
+    void useGraphs.getState().rebuildStale([repo])
     // A conflict stops the operation by design; the banner explains it better than an error.
     if (failure && !get().snapshot.operation) ui.showError(failure)
     if (!failure && labels?.done) ui.notify(labels.done)
