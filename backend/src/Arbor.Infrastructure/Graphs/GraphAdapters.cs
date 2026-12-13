@@ -105,6 +105,13 @@ public sealed class GraphifyTool : IGraphTool
         }
     }
 
+    public async Task<AffectedResult> AffectedAsync(string? command, string outputFolder, string name, CancellationToken ct)
+    {
+        // The direct dependants: one step away is what breaks, further is what might.
+        var (exitCode, stdout, stderr) = await RunAsync(Required(command), ["affected", name, "--depth", "1", "--graph", Path.Join(outputFolder, "graph.json")], outputFolder, outputFolder, true, ct);
+        return exitCode == 0 ? AffectedResult.Parse(stdout) : throw new OperationFailedException(FirstLine(stderr, stdout));
+    }
+
     public async Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct)
     {
         var graph = Path.Join(outputFolder, "graph.json");

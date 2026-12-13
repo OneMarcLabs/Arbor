@@ -12,7 +12,18 @@ const step = async (name, work) => { try { await work(); results.push(`PASS ${na
 
 // Answers --version, and on "update <repository> --no-cluster" writes a graph where it is told to.
 const tool = path.join(binDir, 'graphify-stand-in')
-fs.writeFileSync(tool, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "graphify 9.9.9"; exit 0; fi\nsleep 0.2\necho "{}" > "$GRAPHIFY_OUT/graph.json"\n', { mode: 0o755 })
+// For "affected" it answers with two nodes, or with no match for the name Nothing.
+fs.writeFileSync(tool, [
+  '#!/bin/sh',
+  'if [ "$1" = "--version" ]; then echo "graphify 9.9.9"; exit 0; fi',
+  'if [ "$1" = "affected" ]; then',
+  '  if [ "$2" = "Nothing" ]; then echo "No unique node match for Nothing"; exit 0; fi',
+  '  printf "Affected nodes for %s\\nDepth: 1\\n- .run() [calls] src/app.ts:L12\\n- app.ts [imports] src/app.ts:L1\\n- .stop() [calls] src/worker.ts:L4\\n" "$2"; exit 0',
+  'fi',
+  'sleep 0.2',
+  'echo "{}" > "$GRAPHIFY_OUT/graph.json"',
+  ''
+].join('\n'), { mode: 0o755 })
 
 ;(async () => {
   const app = await _electron.launch({ args: [ARBOR_APP], timeout: 30000 })
@@ -112,6 +123,42 @@ fs.writeFileSync(tool, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "graphif
     await page.locator('ul.menu li[role=menuitem]', { hasText: 'View code graph' }).click()
     await page.locator('.toast.error', { hasText: 'without writing the page' }).waitFor()
     if ((await app.windows()).length !== 1) throw new Error('a window opened without a page to show')
+  })
+  await step('what a change affects: inside the repository from the graph, and the repositories that use it', async () => {
+    const row = (name) => page.locator('.repo-row', { has: page.locator('.repo-name', { hasText: new RegExp(`^${name}$`) }) })
+    const impact = page.locator('.dialog.impact')
+    await page.locator('.toast.error button').first().click().catch(() => {})
+    await row('core').click({ button: 'right' })
+    await page.locator('ul.menu li[role=menuitem]', { hasText: 'What a change affects...' }).click()
+    await impact.locator('.impact-repositories li', { hasText: 'api' }).waitFor()
+    await impact.getByLabel('Type, function or file').fill('Nothing')
+    await impact.getByRole('button', { name: 'Look' }).click()
+    await impact.locator('[role=status]', { hasText: 'no single type, function or file called Nothing' }).waitFor()
+    await impact.getByLabel('Type, function or file').fill('OrderService')
+    await page.keyboard.press('Enter')
+    await impact.locator('.impact-inside h3', { hasText: '3' }).waitFor()
+    const files = await impact.locator('.impact-files > li > strong').allInnerTexts()
+    // The file with two dependants comes before the one with one.
+    if (JSON.stringify(files) !== JSON.stringify(['src/app.ts', 'src/worker.ts'])) throw new Error(JSON.stringify(files))
+    if (!(await impact.locator('.impact-repositories li').first().innerText()).includes('Core.Domain')) throw new Error('the package of the link is missing')
+    await page.screenshot({ path: path.join(shots, 'graphs-impact.png') })
+    await impact.locator('button.primary', { hasText: 'Select with these (2)' }).click()
+    await impact.waitFor({ state: 'detached' })
+    await page.locator('.batch-bar', { hasText: '2 selected' }).waitFor()
+  })
+  await step('with the setting on, imported repositories get their graph at once', async () => {
+    await page.getByRole('button', { name: /Settings/ }).click()
+    await section.locator('.setting-check', { hasText: 'Build graphs when importing' }).locator('input').check()
+    await section.getByRole('button', { name: 'Save' }).click()
+    await section.locator('text=Saved').waitFor()
+    execFileSync('git', ['init', '-q', '--initial-branch=main', path.join(repos, 'extra')])
+    execFileSync('git', ['-C', path.join(repos, 'extra'), '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'Start extra'])
+    await page.locator('.tab', { hasText: 'Workspaces' }).click()
+    await page.locator('button', { hasText: 'Import folder' }).click()
+    await page.locator('.dialog button.primary', { hasText: 'Import 1' }).click()
+    const extra = page.locator('.repo-row', { has: page.locator('.repo-name', { hasText: /^extra$/ }) })
+    await extra.locator('.graph-mark.current').waitFor({ timeout: 30000 })
+    await page.locator('.toast', { hasText: '1 code graph built.' }).last().waitFor()
   })
   results.push(`console errors: ${errors.length ? errors.join(' | ') : 'none'}`)
   console.log(results.join('\n'))

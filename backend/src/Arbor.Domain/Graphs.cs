@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Arbor.Domain;
 
@@ -62,5 +63,43 @@ public static class GraphRules
         var safe = new string(name.Select(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' ? character : '-').ToArray()).Trim('.', '-');
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(repository)))[..12];
         return $"{(safe.Length == 0 ? "repository" : safe.Length > 60 ? safe[..60] : safe)}-{digest}";
+    }
+}
+
+/// <summary>Something in a repository that depends on what was asked about: where it is and how it depends.</summary>
+public sealed record AffectedNode(string Label, string Relation, string File, int? Line);
+
+/// <summary>What depends on a name inside one repository. Matched is false when the graph has no single node of that name.</summary>
+public sealed record AffectedResult(bool Matched, IReadOnlyList<AffectedNode> Nodes)
+{
+    /// <summary>
+    /// Reads what graphify prints for "affected": one line for each node, as
+    /// "- label [relation] file:L12". Anything else on the output is heading or note.
+    /// </summary>
+    private static readonly Regex NodeLine = new(@"^- (.+?) \[([A-Za-z_]+)\] (.+)$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    public static AffectedResult Parse(string output)
+    {
+        var nodes = new List<AffectedNode>();
+        foreach (var line in output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("- ", StringComparison.Ordinal)))
+        {
+            // The relation is one word between brackets; a label or a path may have brackets of its own.
+            var match = NodeLine.Match(line);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var location = match.Groups[3].Value.Trim();
+            var mark = location.LastIndexOf(":L", StringComparison.Ordinal);
+            var numbered = mark > 0 && int.TryParse(location[(mark + 2)..], out _);
+            nodes.Add(new AffectedNode(
+                match.Groups[1].Value.Trim(),
+                match.Groups[2].Value,
+                numbered ? location[..mark] : location,
+                numbered ? int.Parse(location[(mark + 2)..]) : null));
+        }
+
+        return new AffectedResult(nodes.Count > 0 || !output.Contains("No unique node match", StringComparison.OrdinalIgnoreCase), nodes);
     }
 }

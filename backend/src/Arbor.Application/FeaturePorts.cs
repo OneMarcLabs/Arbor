@@ -48,6 +48,9 @@ public interface IGraphTool
     /// <summary>Builds the graph of a repository into a folder outside it. The repository is only read.</summary>
     Task BuildAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct);
 
+    /// <summary>What depends on a name, read from a graph already built. Changes nothing.</summary>
+    Task<AffectedResult> AffectedAsync(string? command, string outputFolder, string name, CancellationToken ct);
+
     /// <summary>Groups a graph already built and writes the page that shows it, and returns that page.</summary>
     Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct);
 }

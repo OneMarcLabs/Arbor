@@ -315,6 +315,18 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .dependency-back, .graph-rebuild { margin-right: auto; }
 .graph-mark { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-left: 7px; vertical-align: middle; background: var(--muted); opacity: 0.6; }
 .graph-mark.stale { background: var(--warning); opacity: 1; }
+.impact-ask { display: flex; gap: 8px; }
+.impact-ask input { flex: 1; }
+.impact h3 { padding: 0 0 4px; }
+.impact section p { margin: 0 0 6px; }
+.impact-files, .impact-repositories { border: 1px solid var(--border); border-radius: 5px; overflow: auto; max-height: 34vh; }
+.impact-repositories { max-height: 20vh; }
+.impact-files > li { padding: 6px 10px; }
+.impact-files > li + li { border-top: 1px solid var(--border); }
+.impact-files > li > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 12px; }
+.impact-files ul li { display: flex; gap: 10px; padding: 1px 0 1px 8px; font-family: monospace; font-size: 12px; }
+.impact-line { width: 52px; flex: none; color: var(--muted); text-align: right; }
+.impact-repositories li { padding: 4px 10px; }
 .graph-counts { font-size: 15px; font-weight: 600; margin: 0; }
 .graph-missing { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 4px; margin: 0; }
 .graph-outcome p { margin: 0 0 6px; }

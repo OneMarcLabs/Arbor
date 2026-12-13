@@ -142,6 +142,67 @@ public sealed class GraphTests : IDisposable
     }
 
     [Fact]
+    public void ReadsTheNodesThatGraphifyListsAsAffected()
+    {
+        var result = AffectedResult.Parse("""
+            Affected nodes for OrderService
+            Relations: calls, references, imports
+            Depth: 1
+            - order.guard.ts [imports] src/lib/guards/order.guard.ts:L3
+            - .constructor() [references] src/lib/pages/order [draft]/order.component.ts:L257
+            - Checkout [uses] src/lib/checkout.ts
+            - not a node line
+            """);
+        Assert.True(result.Matched);
+        Assert.Equal(
+            [
+                new AffectedNode("order.guard.ts", "imports", "src/lib/guards/order.guard.ts", 3),
+                new AffectedNode(".constructor()", "references", "src/lib/pages/order [draft]/order.component.ts", 257),
+                new AffectedNode("Checkout", "uses", "src/lib/checkout.ts", null),
+            ],
+            result.Nodes);
+
+        Assert.False(AffectedResult.Parse("No unique node match for Nothing").Matched);
+        // A node that nothing depends on is found, with an empty answer.
+        var alone = AffectedResult.Parse("Affected nodes for Alone\nDepth: 1\n");
+        Assert.True(alone.Matched);
+        Assert.Empty(alone.Nodes);
+    }
+
+    [Fact]
+    public async Task AnswersWhatIsAffectedOnlyForARepositoryWithAGraphAndAPlainName()
+    {
+        var workspaces = new JsonWorkspaceStore(Data);
+        var workspace = Workspace.Create("Platform");
+        await workspaces.UpdateAsync(_ => [workspace.AddRepositories(workspace.Groups[0].Id, ["/r/a", "/r/b"])], Ct);
+        var heads = new FakeHeads { ["/r/a"] = "a1", ["/r/b"] = "b1" };
+        var tool = new FakeTool();
+        var graphs = new FileGraphStore(Data);
+        var reader = new WorkspaceGraphReader(workspaces, graphs, heads);
+        var settings = new JsonSettingsStore(Data);
+        var affected = new GetAffectedUseCase(reader, settings, tool, graphs);
+
+        await Assert.ThrowsAsync<OperationFailedException>(() => affected.ExecuteAsync(new GetAffected(workspace.Id, "/r/a", "OrderService"), Ct));
+        await new BuildWorkspaceGraphsUseCase(reader, settings, tool, graphs).ExecuteAsync(new BuildWorkspaceGraphs(workspace.Id, Repositories: ["/r/a"]), Ct);
+
+        var view = await affected.ExecuteAsync(new GetAffected(workspace.Id, "/r/a", "  OrderService "), Ct);
+        Assert.Equal("OrderService", tool.Asked);
+        Assert.True(view.Matched);
+        Assert.False(view.Stale);
+        Assert.Equal(new AffectedNode(".run()", "calls", "src/app.ts", 12), Assert.Single(view.Nodes));
+        Assert.False((await affected.ExecuteAsync(new GetAffected(workspace.Id, "/r/a", "Missing"), Ct)).Matched);
+
+        // A name must not be read as an option of the tool, nor be empty.
+        foreach (var name in new[] { "--graph", " ", "a\nb" })
+        {
+            await Assert.ThrowsAsync<OperationFailedException>(() => affected.ExecuteAsync(new GetAffected(workspace.Id, "/r/a", name), Ct));
+        }
+
+        heads["/r/a"] = "a2";
+        Assert.True((await affected.ExecuteAsync(new GetAffected(workspace.Id, "/r/a", "OrderService"), Ct)).Stale);
+    }
+
+    [Fact]
     public async Task RefusesToBuildWithoutTheTool()
     {
         var workspaces = new JsonWorkspaceStore(Data);
@@ -252,6 +313,13 @@ public sealed class GraphTests : IDisposable
             Task.FromResult(Found ? new GraphToolInfo(true, "graphify", "1.0", null) : new GraphToolInfo(false, "graphify", null, "graphify is not installed."));
 
         public int Rendered { get; private set; }
+        public string? Asked { get; private set; }
+
+        public Task<AffectedResult> AffectedAsync(string? command, string outputFolder, string name, CancellationToken ct)
+        {
+            Asked = name;
+            return Task.FromResult(AffectedResult.Parse(name == "Missing" ? "No unique node match for Missing" : "- .run() [calls] src/app.ts:L12"));
+        }
 
         public async Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct)
         {
