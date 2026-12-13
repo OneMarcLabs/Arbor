@@ -51,6 +51,34 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  windows:
+    name: Windows tests
+    runs-on: windows-latest
+    # The unit tests of both halves on Windows, where the app is built but nobody develops it.
+    # A first signal: it does not block a merge until it has proved what it is worth.
+    continue-on-error: true
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: backend/global.json
+      - name: Backend tests
+        run: dotnet test backend/Arbor.slnx -c Release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend tests
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
   e2e:
     name: End-to-end
     runs-on: ubuntu-latest
