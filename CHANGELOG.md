@@ -2,6 +2,12 @@
 
 All notable changes to Arbor are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- A setting builds a code graph again after a Git action in Arbor moves its repository to another commit: a commit, a pull, a checkout, a batch action. It only touches graphs that already exist, works in the background, and is off by default.
+
 ## 0.0.15 - 2026-12-13
 
 ### Added

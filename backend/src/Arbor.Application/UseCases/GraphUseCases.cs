@@ -12,10 +12,11 @@ public sealed class GetGraphToolUseCase(ISettingsStore settings, IGraphTool tool
 /// <summary>Reads the state of the graph of every repository of a workspace.</summary>
 public sealed class WorkspaceGraphReader(IWorkspaceStore workspaces, IGraphStore graphs, IHeadReader heads)
 {
-    public async Task<IReadOnlyList<(string Repository, string? Head, GraphState State)>> ReadAsync(string workspaceId, CancellationToken ct)
+    /// <summary>With only, the other repositories of the workspace are not looked at.</summary>
+    public async Task<IReadOnlyList<(string Repository, string? Head, GraphState State)>> ReadAsync(string workspaceId, CancellationToken ct, IReadOnlySet<string>? only = null)
     {
         var workspace = (await workspaces.GetAllAsync(ct)).FirstOrDefault(item => item.Id == workspaceId) ?? throw new OperationFailedException("Workspace not found.");
-        var repositories = workspace.Groups.SelectMany(group => group.Repositories).Distinct(StringComparer.Ordinal).ToList();
+        var repositories = workspace.Groups.SelectMany(group => group.Repositories).Distinct(StringComparer.Ordinal).Where(repository => only?.Contains(repository) != false).ToList();
         return await Task.WhenAll(repositories.Select(async repository =>
         {
             var head = await heads.HeadAsync(repository, ct);
@@ -54,18 +55,105 @@ public sealed class BuildWorkspaceGraphsUseCase(WorkspaceGraphReader reader, ISe
         }
 
         var only = i.Repositories?.ToHashSet(StringComparer.Ordinal);
-        var pending = (await reader.ReadAsync(i.WorkspaceId, ct)).Where(item => item.State is GraphState.Missing or GraphState.Stale && only?.Contains(item.Repository) != false).ToList();
+        var pending = (await reader.ReadAsync(i.WorkspaceId, ct, only)).Where(item => item.State is GraphState.Missing or GraphState.Stale).ToList();
+        return await GraphBuilding.BuildAsync(i.WorkspaceId, pending, options, info, tool, graphs, ct);
+    }
+}
+
+/// <summary>
+/// Builds again the graphs that went stale, of the given repositories, in every workspace that has
+/// them. It is what runs after an action that may have moved a repository to another commit, so it
+/// does nothing unless the setting asks for it, never builds a graph that was not there, and stays
+/// quiet when the tool is missing.
+/// </summary>
+public sealed record RebuildStaleGraphs(IReadOnlyList<string> Repositories);
+public sealed class RebuildStaleGraphsUseCase(IWorkspaceStore workspaces, WorkspaceGraphReader reader, ISettingsStore settings, IGraphTool tool, IGraphStore graphs) : IUseCase<RebuildStaleGraphs, GraphBuildResult>
+{
+    public async Task<GraphBuildResult> ExecuteAsync(RebuildStaleGraphs i, CancellationToken ct)
+    {
+        var nothing = new GraphBuildResult(0, []);
+        var options = await settings.GetAsync(ct);
+        if (!options.GraphifyAutoRebuild || i.Repositories.Count == 0)
+        {
+            return nothing;
+        }
+
+        var only = i.Repositories.ToHashSet(StringComparer.Ordinal);
+        var stale = new List<(string WorkspaceId, List<(string Repository, string? Head, GraphState State)> Items)>();
+        foreach (var workspace in await workspaces.GetAllAsync(ct))
+        {
+            if (!workspace.Groups.Any(group => group.Repositories.Any(only.Contains)))
+            {
+                continue;
+            }
+
+            var items = (await reader.ReadAsync(workspace.Id, ct, only)).Where(item => item.State == GraphState.Stale).ToList();
+            if (items.Count > 0)
+            {
+                stale.Add((workspace.Id, items));
+            }
+        }
+
+        if (stale.Count == 0)
+        {
+            return nothing;
+        }
+
+        var info = await tool.DetectAsync(options.GraphifyPath, ct);
+        if (!info.Found)
+        {
+            return nothing;
+        }
+
+        var built = 0;
+        var failed = new List<GraphFailure>();
+        foreach (var (workspaceId, items) in stale)
+        {
+            var result = await GraphBuilding.BuildAsync(workspaceId, items, options, info, tool, graphs, ct);
+            built += result.Built;
+            failed.AddRange(result.Failed);
+        }
+
+        return new GraphBuildResult(built, failed);
+    }
+}
+
+/// <summary>
+/// Builds graphs a few repositories at a time. One repository that fails does not stop the others,
+/// and two builds never write the same graph at once: the second finds it done and leaves it.
+/// </summary>
+internal static class GraphBuilding
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Folders = new(StringComparer.Ordinal);
+
+    public static async Task<GraphBuildResult> BuildAsync(string workspaceId, IReadOnlyList<(string Repository, string? Head, GraphState State)> pending, AppSettings options, GraphToolInfo info, IGraphTool tool, IGraphStore graphs, CancellationToken ct)
+    {
         var failed = new List<GraphFailure>();
         var built = 0;
         using var gate = new SemaphoreSlim(options.ResolveGraphifyParallel());
         await Task.WhenAll(pending.Select(async item =>
         {
+            var folder = graphs.FolderFor(workspaceId, item.Repository);
+            var turn = Folders.GetOrAdd(folder, _ => new SemaphoreSlim(1));
             await gate.WaitAsync(ct);
             try
             {
-                await tool.BuildAsync(options.GraphifyPath, item.Repository, graphs.FolderFor(i.WorkspaceId, item.Repository), options.GraphifyLocalOnly, ct);
-                await graphs.WriteAsync(i.WorkspaceId, new GraphRecord(item.Repository, item.Head!, DateTimeOffset.UtcNow, info.Version ?? "unknown"), ct);
-                Interlocked.Increment(ref built);
+                await turn.WaitAsync(ct);
+                try
+                {
+                    if (GraphRules.StateOf(await graphs.ReadAsync(workspaceId, item.Repository, ct), item.Head) == GraphState.Current)
+                    {
+                        return;
+                    }
+
+                    await tool.BuildAsync(options.GraphifyPath, item.Repository, folder, options.GraphifyLocalOnly, ct);
+                    await graphs.WriteAsync(workspaceId, new GraphRecord(item.Repository, item.Head!, DateTimeOffset.UtcNow, info.Version ?? "unknown"), ct);
+                    Interlocked.Increment(ref built);
+                }
+                finally
+                {
+                    turn.Release();
+                }
             }
             catch (OperationFailedException error)
             {

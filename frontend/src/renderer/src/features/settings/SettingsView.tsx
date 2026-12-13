@@ -18,6 +18,7 @@ interface Settings {
   graphifyParallel: number
   graphifyLocalOnly: boolean
   graphifyOnImport: boolean
+  graphifyAutoRebuild: boolean
   maxGraphifyParallel: number
 }
 
@@ -30,7 +31,7 @@ interface GraphTool {
 }
 
 /** What a section sends: only its own fields; the rest keeps the values last saved. */
-type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont' | 'graphifyPath' | 'graphifyParallel' | 'graphifyLocalOnly' | 'graphifyOnImport'>
+type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont' | 'graphifyPath' | 'graphifyParallel' | 'graphifyLocalOnly' | 'graphifyOnImport' | 'graphifyAutoRebuild'>
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
 
@@ -97,6 +98,7 @@ export function SettingsView() {
   const [graphParallel, setGraphParallel] = useState('')
   const [graphLocal, setGraphLocal] = useState(true)
   const [graphOnImport, setGraphOnImport] = useState(false)
+  const [graphAuto, setGraphAuto] = useState(false)
   const [graphTool, setGraphTool] = useState<GraphTool | null>(null)
   // Only the answer to the latest question counts: the first look can come back after a save has asked again.
   const toolAsked = useRef(0)
@@ -124,6 +126,7 @@ export function SettingsView() {
         setGraphParallel(String(loaded.graphifyParallel))
         setGraphLocal(loaded.graphifyLocalOnly)
         setGraphOnImport(loaded.graphifyOnImport)
+        setGraphAuto(loaded.graphifyAutoRebuild)
         // A saved shell that is not one of the shells found here is a command line.
         void api.terminal.profiles().then((found) => {
           setShells(found)
@@ -157,8 +160,8 @@ export function SettingsView() {
 
   // Saves the fields of one section on top of what is stored, so an unfinished edit elsewhere is not saved with it.
   const save = async (section: SectionId, changes: Partial<Stored>, after?: () => void | Promise<void>) => {
-    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport } = settings
-    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport, ...changes }
+    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport, graphifyAutoRebuild } = settings
+    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport, graphifyAutoRebuild, ...changes }
     try {
       setFailure(null)
       await rpc('UpdateSettings', next)
@@ -192,7 +195,7 @@ export function SettingsView() {
   const parallelValid = graphParallel !== '' && Number.isInteger(parallel) && parallel >= 1 && parallel <= settings.maxGraphifyParallel
   // Saving asks the tool again, so the section says at once whether the new command answers.
   const saveGraphs = () =>
-    save('graphs', { graphifyPath: graphPath.trim() || null, graphifyParallel: parallel, graphifyLocalOnly: graphLocal, graphifyOnImport: graphOnImport }, detectGraphTool)
+    save('graphs', { graphifyPath: graphPath.trim() || null, graphifyParallel: parallel, graphifyLocalOnly: graphLocal, graphifyOnImport: graphOnImport, graphifyAutoRebuild: graphAuto }, detectGraphTool)
 
   const section = (id: SectionId) => ({
     id,
@@ -374,6 +377,20 @@ export function SettingsView() {
             <span>
               <strong>Build graphs when importing</strong>
               <small>Repositories imported into a workspace get their code graph right away, in the background. Off by default: importing hundreds of repositories at once starts a long build.</small>
+            </span>
+          </label>
+          <label className="setting setting-check">
+            <input
+              type="checkbox"
+              checked={graphAuto}
+              onChange={(event) => {
+                setGraphAuto(event.target.checked)
+                edited()
+              }}
+            />
+            <span>
+              <strong>Rebuild graphs after Git actions</strong>
+              <small>When a commit, a pull, a checkout or a batch action in Arbor moves a repository to another commit, its code graph is built again in the background. Only graphs that already exist; changes made outside Arbor leave the graph marked stale. Off by default.</small>
             </span>
           </label>
           <label className="setting setting-check">
