@@ -27,9 +27,53 @@ public sealed class GraphifyTool : IGraphTool
         "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     ];
 
+    /// <summary>
+    /// Where graphify may be when no command was given: the folders of the PATH first, then the
+    /// places pip and pipx install programs for one user. An app started from the desktop often
+    /// has a shorter PATH than a terminal, which is why the PATH alone is not enough.
+    /// </summary>
+    public static IReadOnlyList<string> Candidates(string? pathVariable, string home, string? appData, bool windows)
+    {
+        var separator = windows ? ';' : ':';
+        var file = windows ? "graphify.exe" : DefaultCommand;
+        var folders = (pathVariable ?? string.Empty).Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (home.Length > 0)
+        {
+            folders.Add(Path.Join(home, ".local", "bin"));
+            if (!windows)
+            {
+                folders.Add(Path.Join(home, ".local", "share", "pipx", "venvs", "graphifyy", "bin"));
+            }
+        }
+
+        if (windows && !string.IsNullOrEmpty(appData))
+        {
+            folders.Add(Path.Join(appData, "Python", "Scripts"));
+        }
+
+        return folders.Select(folder => Path.Join(folder, file)).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The program to run: the command of the settings as it is, or the first graphify found.</summary>
+    private static string? Resolve(string? command) =>
+        command ?? Candidates(
+            Environment.GetEnvironmentVariable("PATH"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            OperatingSystem.IsWindows()).FirstOrDefault(File.Exists);
+
+    private const string NotFound = "graphify is not on the PATH nor where pip and pipx install it (the .local/bin folder of your home).";
+
+    private static string Required(string? command) => Resolve(command) ?? throw new OperationFailedException(NotFound);
+
     public async Task<GraphToolInfo> DetectAsync(string? command, CancellationToken ct)
     {
-        var program = command ?? DefaultCommand;
+        var program = Resolve(command);
+        if (program is null)
+        {
+            return new GraphToolInfo(false, DefaultCommand, null, NotFound);
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DetectTimeout);
         try
@@ -54,7 +98,7 @@ public sealed class GraphifyTool : IGraphTool
     {
         Directory.CreateDirectory(outputFolder);
         // Extraction only: grouping and the page to look at are made when a graph is opened.
-        var (exitCode, stdout, stderr) = await RunAsync(command ?? DefaultCommand, ["update", repository, "--no-cluster"], outputFolder, outputFolder, localOnly, ct);
+        var (exitCode, stdout, stderr) = await RunAsync(Required(command), ["update", repository, "--no-cluster"], outputFolder, outputFolder, localOnly, ct);
         if (exitCode != 0 || !File.Exists(Path.Join(outputFolder, "graph.json")))
         {
             throw new OperationFailedException(exitCode != 0 ? FirstLine(stderr, stdout) : "graphify finished without writing a graph.");
@@ -66,7 +110,7 @@ public sealed class GraphifyTool : IGraphTool
         var graph = Path.Join(outputFolder, "graph.json");
         var page = Path.Join(outputFolder, PageFile);
         // Names for the groups would need a language model; the groups themselves do not.
-        var (exitCode, stdout, stderr) = await RunAsync(command ?? DefaultCommand, ["cluster-only", repository, "--graph", graph, "--no-label"], outputFolder, outputFolder, localOnly, ct);
+        var (exitCode, stdout, stderr) = await RunAsync(Required(command), ["cluster-only", repository, "--graph", graph, "--no-label"], outputFolder, outputFolder, localOnly, ct);
         if (exitCode != 0 || !File.Exists(page))
         {
             throw new OperationFailedException(exitCode != 0 ? FirstLine(stderr, stdout) : "graphify finished without writing the page of the graph. Graphs with thousands of nodes have none.");
@@ -106,7 +150,8 @@ public sealed class GraphifyTool : IGraphTool
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException)
         {
-            throw new OperationFailedException($"Could not start '{program}': {error.Message}");
+            // The system's own message names the working folder, which only confuses: what matters is the program.
+            throw new OperationFailedException(error is Win32Exception { NativeErrorCode: 2 } ? $"The program was not found: {program}" : $"Could not start {program}: {error.Message}");
         }
 
         using var registration = ct.Register(() =>

@@ -53,7 +53,7 @@ export function GraphsDialog({ workspace, onClose }: { workspace: Workspace; onC
         {problem && <p className="danger-text" role="alert">{problem}</p>}
         {tool && !tool.found && (
           <p className="graph-missing" role="status">
-            <strong>graphify was not found.</strong> Arbor builds these graphs with graphify, a separate tool. Install it with <code>pipx install graphifyy</code>, or give its path in Settings, under Code graphs.
+            <strong>graphify was not found.</strong> {tool.problem} Arbor builds these graphs with graphify, a separate tool: install it with <code>pipx install graphifyy</code>, or give its full path in Settings, under Code graphs.
           </p>
         )}
         {tool?.found && <p className="muted">Built by graphify {tool.version} from the commit checked out in each repository, and kept in Arbor's data folder. A graph is stale when its repository has moved to another commit.</p>}

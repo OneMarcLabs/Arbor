@@ -195,12 +195,30 @@ public sealed class GraphTests : IDisposable
 
             var missing = await tool.DetectAsync(Path.Join(_root, "no-such-program"), Ct);
             Assert.False(missing.Found);
-            Assert.NotNull(missing.Problem);
+            Assert.StartsWith("The program was not found", missing.Problem);
+            Assert.DoesNotContain("working directory", missing.Problem);
         }
         finally
         {
             Environment.SetEnvironmentVariable("OPENAI_API_KEY", null);
         }
+    }
+
+    [Fact]
+    public void LooksForGraphifyOnThePathAndThenWherePipAndPipxPutIt()
+    {
+        Assert.Equal(
+            ["/usr/bin/graphify", "/opt/tools/graphify", "/home/me/.local/bin/graphify", "/home/me/.local/share/pipx/venvs/graphifyy/bin/graphify"],
+            GraphifyTool.Candidates("/usr/bin:/opt/tools", "/home/me", null, windows: false));
+        // A desktop session may give no PATH at all, and a folder is not listed twice.
+        Assert.Equal("/home/me/.local/bin/graphify", GraphifyTool.Candidates(null, "/home/me", null, false)[0]);
+        Assert.Single(GraphifyTool.Candidates("/home/me/.local/bin", "/home/me", null, false), candidate => candidate == "/home/me/.local/bin/graphify");
+
+        var windows = GraphifyTool.Candidates("C:\\tools; C:\\bin", "C:\\Users\\me", "C:\\Users\\me\\AppData\\Roaming", windows: true);
+        Assert.Equal(4, windows.Count);
+        Assert.All(windows, candidate => Assert.EndsWith("graphify.exe", candidate));
+        Assert.StartsWith("C:\\tools", windows[0]);
+        Assert.Contains(windows, candidate => candidate.Contains("Python") && candidate.Contains("Scripts"));
     }
 
     [Fact]

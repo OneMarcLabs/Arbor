@@ -41,7 +41,8 @@ fs.writeFileSync(tool, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "graphif
   await step('the settings say when graphify is not there, and how to get it', async () => {
     await page.waitForSelector('.workspaces')
     await useTool('/nowhere/graphify', 'graphify was not found')
-    if (!(await section.locator('.graph-tool').innerText()).includes('pipx install graphifyy')) throw new Error('no install instructions')
+    const shown = (await section.locator('.graph-tool').innerText()).replace(/\s+/g, ' ')
+    if (!shown.includes('pipx install graphifyy')) throw new Error(`no install instructions: ${shown}`)
     await page.screenshot({ path: path.join(shots, 'graphs-settings.png') })
   })
   await step('without the tool a workspace explains it and builds nothing', async () => {

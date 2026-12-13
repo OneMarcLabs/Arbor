@@ -10,6 +10,10 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 - Code graphs: a workspace can build a graph of the code of each of its repositories with graphify, a separate tool that you install. The graphs are kept in Arbor's data folder, never in a repository; a graph is marked stale when its repository moves to another commit, and only the missing and stale ones are built. A new Code graphs section in Settings shows whether graphify is installed and how to install it, and sets its command, how many repositories it works on at once, and whether it runs without the credentials of cloud services (on by default).
 - A code graph opens in a window of its own, from **View code graph** in the menu of a repository. Its page is made the first time it is opened, which takes some seconds. The window is isolated from the app and may only load the page and the drawing library it needs. Repositories with a graph are marked in the workspace list, in another colour when the graph is stale, and the menus of a repository and of a group build the graphs of just those.
 
+### Fixed
+
+- graphify is found when Arbor is started from the desktop menu, where the PATH is often shorter than in a terminal: besides the PATH, Arbor looks where pip and pipx install programs for one user. A build started from the menu of a repository or of a group now says how it went, instead of failing in silence.
+
 ## 0.0.14 - 2026-12-12
 
 ### Added
