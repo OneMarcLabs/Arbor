@@ -10,8 +10,9 @@ namespace Arbor.Domain;
 /// GraphifyPath is the command that builds code graphs; null looks for graphify on the PATH.
 /// GraphifyParallel is how many repositories it works on at once. GraphifyLocalOnly keeps the
 /// credentials of cloud services out of its environment, so it has no way to send code anywhere.
+/// GraphifyOnImport builds the graphs of repositories as they are imported into a workspace.
 /// </summary>
-public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null, string? TerminalShell = null, string? TerminalFont = null, string? GraphifyPath = null, int GraphifyParallel = AppSettings.DefaultGraphifyParallel, bool GraphifyLocalOnly = true)
+public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null, string? TerminalShell = null, string? TerminalFont = null, string? GraphifyPath = null, int GraphifyParallel = AppSettings.DefaultGraphifyParallel, bool GraphifyLocalOnly = true, bool GraphifyOnImport = false)
 {
     public const int DefaultGraphifyParallel = 4;
     public const int MinGraphifyParallel = 1;
@@ -27,7 +28,7 @@ public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatch
     public const int MinBatchConcurrency = 1;
     public const int MaxBatchConcurrency = 12;
 
-    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null, string? terminalShell = null, string? terminalFont = null, string? graphifyPath = null, int graphifyParallel = DefaultGraphifyParallel, bool graphifyLocalOnly = true)
+    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null, string? terminalShell = null, string? terminalFont = null, string? graphifyPath = null, int graphifyParallel = DefaultGraphifyParallel, bool graphifyLocalOnly = true, bool graphifyOnImport = false)
     {
         if (graphifyParallel is < MinGraphifyParallel or > MaxGraphifyParallel)
         {
@@ -39,7 +40,7 @@ public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatch
             throw new DomainException($"Batch concurrency must be between {MinBatchConcurrency} and {MaxBatchConcurrency}.");
         }
 
-        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel), NormalizeTerminalShell(terminalShell), NormalizeTerminalFont(terminalFont), NormalizeGraphifyPath(graphifyPath), graphifyParallel, graphifyLocalOnly);
+        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel), NormalizeTerminalShell(terminalShell), NormalizeTerminalFont(terminalFont), NormalizeGraphifyPath(graphifyPath), graphifyParallel, graphifyLocalOnly, graphifyOnImport);
     }
 
     /// <summary>A blank value looks for graphify on the PATH; anything else is the path of one program.</summary>

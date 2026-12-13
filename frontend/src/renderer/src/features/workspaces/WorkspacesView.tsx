@@ -12,6 +12,8 @@ import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '..
 import { DependenciesDialog } from './DependenciesDialog'
 import { useDependencies } from './dependencies'
 import { GraphsDialog } from './GraphsDialog'
+import { ImpactDialog } from './ImpactDialog'
+import { useImpact } from './impact'
 import { useGraphs } from './graphs'
 import { ImportDialog, type Imported, type ImportRequest } from './ImportDialog'
 import { notInWorkspace } from './importing'
@@ -75,7 +77,9 @@ function repoMenu(workspace: Workspace, path: string, selected: string[], batchR
     )
     // A graph that exists can be looked at; one that is missing or stale can be built.
     const graph = useGraphs.getState().states[path]
-    if (graph === 'current' || graph === 'stale') items.push({ label: 'View code graph', run: () => void useGraphs.getState().view(workspace.id, path) })
+    if (graph === 'current' || graph === 'stale') {
+      items.push({ label: 'View code graph', run: () => void useGraphs.getState().view(workspace.id, path) }, { label: 'What a change affects...', run: () => useImpact.getState().show(path) })
+    }
     // Before the states are read the build is offered too: it leaves a current graph alone.
     if (graph !== 'current' && graph !== 'unavailable') items.push({ label: graph === 'stale' ? 'Rebuild code graph' : 'Build code graph', run: () => void useGraphs.getState().build(workspace.id, false, [path]) })
   }
@@ -400,10 +404,19 @@ export function WorkspacesView() {
     if (collapsed.includes(imported.groupId)) toggleCollapsed(imported.groupId)
     setSelected(imported.paths)
     setReveal(imported.paths)
+    // When the settings ask for it, the newcomers get their code graphs at once, in the background.
+    const workspaceId = activeId
+    if (workspaceId) {
+      void rpc<{ graphifyOnImport: boolean }>('GetSettings').then(
+        (settings) => settings.graphifyOnImport && void useGraphs.getState().build(workspaceId, false, imported.paths),
+        () => undefined
+      )
+    }
   }
 
   // The related repositories are shown and selected together, ready for a batch action.
   const dependencies = useDependencies((s) => s.request)
+  const impactFor = useImpact((s) => s.repository)
   const graphsShown = useGraphs((s) => s.shown)
   const graphsBuilding = useGraphs((s) => s.building)
   // The markers of the list: read when a workspace is shown, and again after each build.
@@ -412,6 +425,7 @@ export function WorkspacesView() {
   }, [activeId])
   const selectRelated = (paths: string[], focus: string) => {
     useDependencies.getState().close()
+    useImpact.getState().close()
     if (!active) return
     const wanted = new Set(paths)
     const present = active.groups.flatMap((group) => group.repositories).filter((path) => wanted.has(path))
@@ -558,6 +572,7 @@ export function WorkspacesView() {
       </div>
       {rulesFile && <RulesDialog rulesFile={rulesFile} onClose={() => setRulesFile(null)} />}
       {dependencies && active && <DependenciesDialog key={dependencies.focus ?? ''} workspace={active} focus={dependencies.focus} onSelect={selectRelated} onClose={useDependencies.getState().close} />}
+      {impactFor && active && <ImpactDialog key={impactFor} workspace={active} repository={impactFor} onSelect={selectRelated} onClose={useImpact.getState().close} />}
       {graphsShown && active && <GraphsDialog key={active.id} workspace={active} onClose={useGraphs.getState().close} />}
       {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={afterImport} />}
     </div>

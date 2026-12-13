@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, errorMessage, rpc } from '../../api'
 import { Icon } from '../../components/Icon'
 import { applyTerminalFont } from '../repository/terminalSessions'
@@ -17,6 +17,7 @@ interface Settings {
   graphifyPath: string | null
   graphifyParallel: number
   graphifyLocalOnly: boolean
+  graphifyOnImport: boolean
   maxGraphifyParallel: number
 }
 
@@ -29,7 +30,7 @@ interface GraphTool {
 }
 
 /** What a section sends: only its own fields; the rest keeps the values last saved. */
-type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont' | 'graphifyPath' | 'graphifyParallel' | 'graphifyLocalOnly'>
+type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont' | 'graphifyPath' | 'graphifyParallel' | 'graphifyLocalOnly' | 'graphifyOnImport'>
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
 
@@ -95,7 +96,15 @@ export function SettingsView() {
   const [graphPath, setGraphPath] = useState('')
   const [graphParallel, setGraphParallel] = useState('')
   const [graphLocal, setGraphLocal] = useState(true)
+  const [graphOnImport, setGraphOnImport] = useState(false)
   const [graphTool, setGraphTool] = useState<GraphTool | null>(null)
+  // Only the answer to the latest question counts: the first look can come back after a save has asked again.
+  const toolAsked = useRef(0)
+  const detectGraphTool = async () => {
+    const asked = ++toolAsked.current
+    const found = await rpc<GraphTool>('GetGraphTool').catch(() => null)
+    if (asked === toolAsked.current) setGraphTool(found)
+  }
   const [shells, setShells] = useState<{ name: string; isDefault: boolean }[]>([])
   const [updates, setUpdates] = useState<UpdateInfo | null>(null)
   const [collapsed, setCollapsed] = useState<SectionId[]>(loadCollapsed)
@@ -114,6 +123,7 @@ export function SettingsView() {
         setGraphPath(loaded.graphifyPath ?? '')
         setGraphParallel(String(loaded.graphifyParallel))
         setGraphLocal(loaded.graphifyLocalOnly)
+        setGraphOnImport(loaded.graphifyOnImport)
         // A saved shell that is not one of the shells found here is a command line.
         void api.terminal.profiles().then((found) => {
           setShells(found)
@@ -124,7 +134,7 @@ export function SettingsView() {
       (error) => setLoadError(errorMessage(error))
     )
     void api.updateInfo().then(setUpdates)
-    rpc<GraphTool>('GetGraphTool').then(setGraphTool, () => setGraphTool(null))
+    void detectGraphTool()
   }, [])
 
   if (!settings) return loadError ? <div className="accounts settings"><p className="danger-text settings-load-error" role="alert">{loadError}</p></div> : null
@@ -147,8 +157,8 @@ export function SettingsView() {
 
   // Saves the fields of one section on top of what is stored, so an unfinished edit elsewhere is not saved with it.
   const save = async (section: SectionId, changes: Partial<Stored>, after?: () => void | Promise<void>) => {
-    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly } = settings
-    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, ...changes }
+    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport } = settings
+    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, graphifyOnImport, ...changes }
     try {
       setFailure(null)
       await rpc('UpdateSettings', next)
@@ -182,9 +192,7 @@ export function SettingsView() {
   const parallelValid = graphParallel !== '' && Number.isInteger(parallel) && parallel >= 1 && parallel <= settings.maxGraphifyParallel
   // Saving asks the tool again, so the section says at once whether the new command answers.
   const saveGraphs = () =>
-    save('graphs', { graphifyPath: graphPath.trim() || null, graphifyParallel: parallel, graphifyLocalOnly: graphLocal }, async () => {
-      setGraphTool(await rpc<GraphTool>('GetGraphTool'))
-    })
+    save('graphs', { graphifyPath: graphPath.trim() || null, graphifyParallel: parallel, graphifyLocalOnly: graphLocal, graphifyOnImport: graphOnImport }, detectGraphTool)
 
   const section = (id: SectionId) => ({
     id,
@@ -353,6 +361,20 @@ export function SettingsView() {
                 edited()
               }}
             />
+          </label>
+          <label className="setting setting-check">
+            <input
+              type="checkbox"
+              checked={graphOnImport}
+              onChange={(event) => {
+                setGraphOnImport(event.target.checked)
+                edited()
+              }}
+            />
+            <span>
+              <strong>Build graphs when importing</strong>
+              <small>Repositories imported into a workspace get their code graph right away, in the background. Off by default: importing hundreds of repositories at once starts a long build.</small>
+            </span>
           </label>
           <label className="setting setting-check">
             <input

@@ -111,6 +111,33 @@ public sealed class OpenRepositoryGraphUseCase(WorkspaceGraphReader reader, ISet
     }
 }
 
+/// <summary>
+/// What depends, inside a repository, on a type, function or file of it. The graph must have been
+/// built; a stale one still answers, and the answer says so.
+/// </summary>
+public sealed record GetAffected(string WorkspaceId, string Repository, string Name);
+public sealed record AffectedView(bool Matched, bool Stale, IReadOnlyList<AffectedNode> Nodes);
+public sealed class GetAffectedUseCase(WorkspaceGraphReader reader, ISettingsStore settings, IGraphTool tool, IGraphStore graphs) : IUseCase<GetAffected, AffectedView>
+{
+    public async Task<AffectedView> ExecuteAsync(GetAffected i, CancellationToken ct)
+    {
+        var name = i.Name.Trim();
+        if (name.Length is 0 or > 200 || name.StartsWith('-') || name.Any(char.IsControl))
+        {
+            throw new OperationFailedException("Give the name of a type, a function or a file.");
+        }
+
+        var state = (await reader.ReadAsync(i.WorkspaceId, ct)).FirstOrDefault(item => item.Repository == i.Repository).State;
+        if (state is not (GraphState.Current or GraphState.Stale))
+        {
+            throw new OperationFailedException("This repository has no code graph yet. Build it first.");
+        }
+
+        var result = await tool.AffectedAsync((await settings.GetAsync(ct)).GraphifyPath, graphs.FolderFor(i.WorkspaceId, i.Repository), name, ct);
+        return new AffectedView(result.Matched, state == GraphState.Stale, result.Nodes);
+    }
+}
+
 public sealed record ClearWorkspaceGraphs(string WorkspaceId);
 public sealed class ClearWorkspaceGraphsUseCase(IGraphStore graphs) : CommandUseCase<ClearWorkspaceGraphs>
 {
