@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { api, errorMessage, rpc } from '../../api'
+import { useUi } from '../../stores/ui'
+import { repositoryName } from './dependencies'
 
 export type GraphState = 'missing' | 'current' | 'stale' | 'unavailable'
 
@@ -43,10 +45,17 @@ interface GraphsStore {
   /** The workspace a build is running for; it goes on while the dialog is closed. */
   building: string | null
   result: { workspaceId: string; outcome: GraphBuildResult } | null
+  /** The state of each graph of the workspace last read, by repository. */
+  states: Record<string, GraphState>
+  statesOf: string | null
   failure: string | null
   show: () => void
   close: () => void
-  build: (workspaceId: string, rebuild: boolean) => Promise<void>
+  build: (workspaceId: string, rebuild: boolean, repositories?: string[]) => Promise<void>
+  /** Reads the states again; quietly, since it only feeds the markers of the list. */
+  loadStates: (workspaceId: string) => Promise<void>
+  /** Opens the graph of a repository in a window of its own, making its page first if needed. */
+  view: (workspaceId: string, repository: string) => Promise<void>
   stop: () => void
 }
 
@@ -55,13 +64,15 @@ export const useGraphs = create<GraphsStore>((set, get) => ({
   building: null,
   result: null,
   failure: null,
+  states: {},
+  statesOf: null,
   show: () => set({ shown: true }),
   close: () => set({ shown: false }),
-  build: async (workspaceId, rebuild) => {
+  build: async (workspaceId, rebuild, repositories) => {
     if (get().building) return
     set({ building: workspaceId, result: null, failure: null })
     try {
-      const outcome = await rpc<GraphBuildResult>('BuildWorkspaceGraphs', { workspaceId, rebuild }, cancelKey(workspaceId))
+      const outcome = await rpc<GraphBuildResult>('BuildWorkspaceGraphs', { workspaceId, rebuild, repositories: repositories ?? null }, cancelKey(workspaceId))
       set({ result: { workspaceId, outcome } })
     } catch (error) {
       // Stopping is the user's doing, not a failure to report.
@@ -69,6 +80,28 @@ export const useGraphs = create<GraphsStore>((set, get) => ({
       if (!/cancel/i.test(message)) set({ failure: message })
     } finally {
       set({ building: null })
+      void get().loadStates(workspaceId)
+    }
+  },
+  loadStates: async (workspaceId) => {
+    try {
+      const graphs = await rpc<WorkspaceGraphs>('GetWorkspaceGraphs', { workspaceId })
+      set({ statesOf: workspaceId, states: Object.fromEntries(graphs.graphs.map((graph) => [graph.repository, graph.state])) })
+    } catch {
+      set({ statesOf: workspaceId, states: {} })
+    }
+  },
+  view: async (workspaceId, repository) => {
+    const { notify, showError } = useUi.getState()
+    const name = repositoryName(repository)
+    try {
+      // Making the page takes a while the first time, and again after the graph is built anew.
+      notify(`Opening the code graph of ${name}…`)
+      const page = await rpc<{ file: string; stale: boolean }>('OpenRepositoryGraph', { workspaceId, repository })
+      await api.openGraph(page.file, name)
+      if (page.stale) notify(`The code graph of ${name} is older than the commit checked out. Build it again to bring it up to date.`)
+    } catch (error) {
+      showError(errorMessage(error))
     }
   },
   stop: () => {

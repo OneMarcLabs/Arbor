@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('../../stores/ui', () => ({ useUi: { getState: () => ({ notify: vi.fn(), showError: vi.fn() }) } }))
 vi.mock('../../api', () => ({ api: {}, errorMessage: (error: unknown) => String(error), rpc: vi.fn() }))
 
 import { graphSummary, pendingGraphs, type WorkspaceGraphs } from './graphs'
