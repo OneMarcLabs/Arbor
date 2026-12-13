@@ -15,6 +15,7 @@ namespace Arbor.Infrastructure.Graphs;
 public sealed class GraphifyTool : IGraphTool
 {
     public const string DefaultCommand = "graphify";
+    public const string PageFile = "graph.html";
 
     private static readonly TimeSpan DetectTimeout = TimeSpan.FromSeconds(15);
 
@@ -58,6 +59,20 @@ public sealed class GraphifyTool : IGraphTool
         {
             throw new OperationFailedException(exitCode != 0 ? FirstLine(stderr, stdout) : "graphify finished without writing a graph.");
         }
+    }
+
+    public async Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct)
+    {
+        var graph = Path.Join(outputFolder, "graph.json");
+        var page = Path.Join(outputFolder, PageFile);
+        // Names for the groups would need a language model; the groups themselves do not.
+        var (exitCode, stdout, stderr) = await RunAsync(command ?? DefaultCommand, ["cluster-only", repository, "--graph", graph, "--no-label"], outputFolder, outputFolder, localOnly, ct);
+        if (exitCode != 0 || !File.Exists(page))
+        {
+            throw new OperationFailedException(exitCode != 0 ? FirstLine(stderr, stdout) : "graphify finished without writing the page of the graph. Graphs with thousands of nodes have none.");
+        }
+
+        return page;
     }
 
     private static string FirstLine(params string[] outputs) =>
@@ -132,6 +147,14 @@ public sealed class FileGraphStore(AppDataLocation location) : IGraphStore
     }
 
     public string FolderFor(string workspaceId, string repository) => Path.Join(WorkspaceFolder(workspaceId), GraphRules.FolderName(repository));
+
+    public string? PageFor(string workspaceId, string repository)
+    {
+        var folder = FolderFor(workspaceId, repository);
+        var page = new FileInfo(Path.Join(folder, GraphifyTool.PageFile));
+        var graph = new FileInfo(Path.Join(folder, "graph.json"));
+        return page.Exists && graph.Exists && page.LastWriteTimeUtc >= graph.LastWriteTimeUtc ? page.FullName : null;
+    }
 
     public async Task<GraphRecord?> ReadAsync(string workspaceId, string repository, CancellationToken ct)
     {

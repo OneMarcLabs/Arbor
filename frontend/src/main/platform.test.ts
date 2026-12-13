@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { backendCommand, builtInFeedUrl, canSelfUpdate, updateChannel, feedUrlForChannel } from './platform'
+import { backendCommand, builtInFeedUrl, canSelfUpdate, graphPageProblem, isGraphPageRequest, updateChannel, feedUrlForChannel } from './platform'
 
 describe('backendCommand', () => {
   it('runs the self-contained executable from the resources of a packaged app', () => {
@@ -57,5 +57,34 @@ describe('feedUrlForChannel', () => {
   it('keeps the address of any other feed, where channels sit side by side', () => {
     expect(feedUrlForChannel('https://feed.example.com/arbor/', 'develop')).toBe('https://feed.example.com/arbor/')
     expect(feedUrlForChannel(null, 'develop')).toBeNull()
+  })
+})
+
+describe('graphPageProblem', () => {
+  it('accepts a graph page inside the graphs folder of the data', () => {
+    expect(graphPageProblem('/home/me/.config/arbor/graphs/w1/core-abc/graph.html', '/home/me/.config/arbor', 'linux')).toBeNull()
+    expect(graphPageProblem('C:\\Users\\me\\AppData\\Roaming\\arbor\\graphs\\w1\\core-abc\\graph.html', 'C:\\Users\\me\\AppData\\Roaming\\arbor', 'win32')).toBeNull()
+  })
+
+  it('refuses any other file, and a path that climbs out of the folder', () => {
+    const data = '/home/me/.config/arbor'
+    expect(graphPageProblem('/home/me/.config/arbor/graphs/w1/core-abc/graph.json', data, 'linux')).not.toBeNull()
+    expect(graphPageProblem('/home/me/.config/arbor/settings.json', data, 'linux')).not.toBeNull()
+    expect(graphPageProblem('/home/me/.config/arbor/graphs/../../../x/graph.html', data, 'linux')).not.toBeNull()
+    expect(graphPageProblem('/tmp/graph.html', data, 'linux')).not.toBeNull()
+    expect(graphPageProblem('graphs/w1/graph.html', data, 'linux')).not.toBeNull()
+    expect(graphPageProblem('/home/me/.config/arbor/graphs', data, 'linux')).not.toBeNull()
+  })
+})
+
+describe('isGraphPageRequest', () => {
+  it('lets the page load itself and its drawing library, and nothing else from the network', () => {
+    expect(isGraphPageRequest('file:///home/me/.config/arbor/graphs/w1/core/graph.html')).toBe(true)
+    expect(isGraphPageRequest('https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js')).toBe(true)
+    expect(isGraphPageRequest('https://unpkg.com/other-package@1.0.0/index.js')).toBe(false)
+    expect(isGraphPageRequest('https://example.com/collect?code=secret')).toBe(false)
+    expect(isGraphPageRequest('http://unpkg.com/vis-network@9.1.6/x.js')).toBe(false)
+    // Nothing can ride out on the address of the library either.
+    expect(isGraphPageRequest('https://unpkg.com/vis-network@9.1.6/x.js?leak=secret')).toBe(false)
   })
 })

@@ -47,12 +47,18 @@ public interface IGraphTool
 
     /// <summary>Builds the graph of a repository into a folder outside it. The repository is only read.</summary>
     Task BuildAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct);
+
+    /// <summary>Groups a graph already built and writes the page that shows it, and returns that page.</summary>
+    Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct);
 }
 
 /// <summary>Where the graphs of a workspace are kept, away from the repositories.</summary>
 public interface IGraphStore
 {
     string FolderFor(string workspaceId, string repository);
+
+    /// <summary>The page that shows the graph of a repository, or null when there is none as recent as the graph.</summary>
+    string? PageFor(string workspaceId, string repository);
     Task<GraphRecord?> ReadAsync(string workspaceId, string repository, CancellationToken ct);
     Task WriteAsync(string workspaceId, GraphRecord record, CancellationToken ct);
     Task ClearAsync(string workspaceId, CancellationToken ct);

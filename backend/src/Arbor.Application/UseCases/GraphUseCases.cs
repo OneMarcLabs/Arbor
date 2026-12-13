@@ -33,9 +33,10 @@ public sealed class GetWorkspaceGraphsUseCase(WorkspaceGraphReader reader) : IUs
 
 /// <summary>
 /// Builds the graphs that are missing or stale, a few repositories at a time. With Rebuild, every
-/// graph of the workspace is thrown away first. One repository that fails does not stop the others.
+/// graph of the workspace is thrown away first. With Repositories, only those are looked at. One
+/// repository that fails does not stop the others.
 /// </summary>
-public sealed record BuildWorkspaceGraphs(string WorkspaceId, bool Rebuild = false);
+public sealed record BuildWorkspaceGraphs(string WorkspaceId, bool Rebuild = false, IReadOnlyList<string>? Repositories = null);
 public sealed class BuildWorkspaceGraphsUseCase(WorkspaceGraphReader reader, ISettingsStore settings, IGraphTool tool, IGraphStore graphs) : IUseCase<BuildWorkspaceGraphs, GraphBuildResult>
 {
     public async Task<GraphBuildResult> ExecuteAsync(BuildWorkspaceGraphs i, CancellationToken ct)
@@ -52,7 +53,8 @@ public sealed class BuildWorkspaceGraphsUseCase(WorkspaceGraphReader reader, ISe
             await graphs.ClearAsync(i.WorkspaceId, ct);
         }
 
-        var pending = (await reader.ReadAsync(i.WorkspaceId, ct)).Where(item => item.State is GraphState.Missing or GraphState.Stale).ToList();
+        var only = i.Repositories?.ToHashSet(StringComparer.Ordinal);
+        var pending = (await reader.ReadAsync(i.WorkspaceId, ct)).Where(item => item.State is GraphState.Missing or GraphState.Stale && only?.Contains(item.Repository) != false).ToList();
         var failed = new List<GraphFailure>();
         var built = 0;
         using var gate = new SemaphoreSlim(options.ResolveGraphifyParallel());
@@ -78,6 +80,34 @@ public sealed class BuildWorkspaceGraphsUseCase(WorkspaceGraphReader reader, ISe
             }
         }));
         return new GraphBuildResult(built, failed.OrderBy(failure => failure.Repository, StringComparer.Ordinal).ToList());
+    }
+}
+
+/// <summary>
+/// Gives the page that shows the graph of a repository, making it first when there is none or when
+/// the graph was built again since. The graph itself must have been built already.
+/// </summary>
+public sealed record OpenRepositoryGraph(string WorkspaceId, string Repository);
+public sealed record GraphPage(string File, bool Stale);
+public sealed class OpenRepositoryGraphUseCase(WorkspaceGraphReader reader, ISettingsStore settings, IGraphTool tool, IGraphStore graphs) : IUseCase<OpenRepositoryGraph, GraphPage>
+{
+    public async Task<GraphPage> ExecuteAsync(OpenRepositoryGraph i, CancellationToken ct)
+    {
+        var state = (await reader.ReadAsync(i.WorkspaceId, ct)).FirstOrDefault(item => item.Repository == i.Repository).State;
+        if (state is not (GraphState.Current or GraphState.Stale))
+        {
+            throw new OperationFailedException("This repository has no code graph yet. Build it first.");
+        }
+
+        var folder = graphs.FolderFor(i.WorkspaceId, i.Repository);
+        var page = graphs.PageFor(i.WorkspaceId, i.Repository);
+        if (page is null)
+        {
+            var options = await settings.GetAsync(ct);
+            page = await tool.RenderAsync(options.GraphifyPath, i.Repository, folder, options.GraphifyLocalOnly, ct);
+        }
+
+        return new GraphPage(page, state == GraphState.Stale);
     }
 }
 

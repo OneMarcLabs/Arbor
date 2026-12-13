@@ -109,6 +109,39 @@ public sealed class GraphTests : IDisposable
     }
 
     [Fact]
+    public async Task BuildsOnlyTheRepositoriesAskedForAndMakesThePageOfAGraphOnce()
+    {
+        var workspaces = new JsonWorkspaceStore(Data);
+        var workspace = Workspace.Create("Platform");
+        await workspaces.UpdateAsync(_ => [workspace.AddRepositories(workspace.Groups[0].Id, ["/r/a", "/r/b"])], Ct);
+        var heads = new FakeHeads { ["/r/a"] = "a1", ["/r/b"] = "b1" };
+        var tool = new FakeTool();
+        var graphs = new FileGraphStore(Data);
+        var reader = new WorkspaceGraphReader(workspaces, graphs, heads);
+        var settings = new JsonSettingsStore(Data);
+        var open = new OpenRepositoryGraphUseCase(reader, settings, tool, graphs);
+
+        await Assert.ThrowsAsync<OperationFailedException>(() => open.ExecuteAsync(new OpenRepositoryGraph(workspace.Id, "/r/a"), Ct));
+
+        var result = await new BuildWorkspaceGraphsUseCase(reader, settings, tool, graphs).ExecuteAsync(new BuildWorkspaceGraphs(workspace.Id, Repositories: ["/r/a"]), Ct);
+        Assert.Equal(1, result.Built);
+        Assert.Equal(["/r/a"], tool.Built);
+
+        var first = await open.ExecuteAsync(new OpenRepositoryGraph(workspace.Id, "/r/a"), Ct);
+        Assert.Equal(Path.Join(graphs.FolderFor(workspace.Id, "/r/a"), "graph.html"), first.File);
+        Assert.False(first.Stale);
+        await open.ExecuteAsync(new OpenRepositoryGraph(workspace.Id, "/r/a"), Ct);
+        Assert.Equal(1, tool.Rendered);
+
+        // A graph built again is newer than its page, so the page is made again; a stale graph still opens, and says so.
+        File.SetLastWriteTimeUtc(Path.Join(graphs.FolderFor(workspace.Id, "/r/a"), "graph.json"), DateTime.UtcNow.AddMinutes(5));
+        heads["/r/a"] = "a2";
+        Assert.True((await open.ExecuteAsync(new OpenRepositoryGraph(workspace.Id, "/r/a"), Ct)).Stale);
+        Assert.Equal(2, tool.Rendered);
+        await Assert.ThrowsAsync<OperationFailedException>(() => open.ExecuteAsync(new OpenRepositoryGraph(workspace.Id, "/r/unknown"), Ct));
+    }
+
+    [Fact]
     public async Task RefusesToBuildWithoutTheTool()
     {
         var workspaces = new JsonWorkspaceStore(Data);
@@ -199,6 +232,16 @@ public sealed class GraphTests : IDisposable
 
         public Task<GraphToolInfo> DetectAsync(string? command, CancellationToken ct) =>
             Task.FromResult(Found ? new GraphToolInfo(true, "graphify", "1.0", null) : new GraphToolInfo(false, "graphify", null, "graphify is not installed."));
+
+        public int Rendered { get; private set; }
+
+        public async Task<string> RenderAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct)
+        {
+            Rendered++;
+            var page = Path.Join(outputFolder, "graph.html");
+            await File.WriteAllTextAsync(page, "<html></html>", ct);
+            return page;
+        }
 
         public async Task BuildAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct)
         {

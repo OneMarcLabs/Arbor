@@ -73,6 +73,11 @@ function repoMenu(workspace: Workspace, path: string, selected: string[], batchR
       { label: 'Copy path', run: () => void api.copy(path) },
       { label: 'Related repositories...', run: () => useDependencies.getState().show(path) }
     )
+    // A graph that exists can be looked at; one that is missing or stale can be built.
+    const graph = useGraphs.getState().states[path]
+    if (graph === 'current' || graph === 'stale') items.push({ label: 'View code graph', run: () => void useGraphs.getState().view(workspace.id, path) })
+    // Before the states are read the build is offered too: it leaves a current graph alone.
+    if (graph !== 'current' && graph !== 'unavailable') items.push({ label: graph === 'stale' ? 'Rebuild code graph' : 'Build code graph', run: () => void useGraphs.getState().build(workspace.id, false, [path]) })
   }
   BATCH_BUTTONS.forEach((button, index) =>
     items.push({ label: `${button.label}${noun}${button.action.endsWith('branch') ? '...' : ''}`, separated: index === 0 && single, disabled: batchRunning, run: () => void startBatch(button.action, targets) })
@@ -120,6 +125,7 @@ function RepoRow({ workspace, path, id, focused, onPick }: { workspace: Workspac
   const overview: RepoOverview | undefined = useWorkspaces((s) => s.overviews[path])
   const selected = useWorkspaces((s) => s.selected.includes(path))
   const open = useRepository((s) => s.open)
+  const graph = useGraphs((s) => s.states[path])
   const name = path.split('/').pop()
 
   return (
@@ -154,7 +160,13 @@ function RepoRow({ workspace, path, id, focused, onPick }: { workspace: Workspac
         aria-label={`Select ${name}`}
       />
       <span className="repo-title" title={path}>
-        <span className="repo-name">{name}</span>
+        <span className="repo-name">
+          {name}
+          {/* A dot with no text of its own: a code graph exists, and whether it is behind the commit checked out. */}
+          {(graph === 'current' || graph === 'stale') && (
+            <span className={`graph-mark ${graph}`} role="img" aria-label={graph === 'stale' ? 'Code graph is stale' : 'Code graph is current'} title={graph === 'stale' ? 'The code graph is older than the commit checked out' : 'Has a code graph'} />
+          )}
+        </span>
         {/* The folder the repository is in; the tooltip has the full path when it is cut. */}
         <span className="repo-path">{parentOf(path)}</span>
       </span>
@@ -207,6 +219,11 @@ function GroupHeader({ workspace, item, id, focused, onPick }: { workspace: Work
         const values = await ask({ title: 'Rename group', fields: [{ name: 'name', label: 'Name', initial: group.name }], confirmLabel: 'Rename' })
         if (values) await mutate('RenameGroup', { workspaceId: workspace.id, groupId: group.id, name: values.name })
       }
+    },
+    {
+      label: 'Build code graphs',
+      disabled: group.repositories.length === 0,
+      run: () => void useGraphs.getState().build(workspace.id, false, group.repositories)
     },
     {
       label: 'Remove group',
@@ -389,6 +406,10 @@ export function WorkspacesView() {
   const dependencies = useDependencies((s) => s.request)
   const graphsShown = useGraphs((s) => s.shown)
   const graphsBuilding = useGraphs((s) => s.building)
+  // The markers of the list: read when a workspace is shown, and again after each build.
+  useEffect(() => {
+    if (activeId) void useGraphs.getState().loadStates(activeId)
+  }, [activeId])
   const selectRelated = (paths: string[], focus: string) => {
     useDependencies.getState().close()
     if (!active) return

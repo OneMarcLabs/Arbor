@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { BackendClient } from './backend'
 import { integrateAppImage } from './desktopEntry'
+import { registerGraphViewIpc } from './graphView'
 import { backendCommand } from './platform'
 import { killAllTerminals, registerTerminalIpc } from './terminals'
 import { checkForUpdates, registerUpdateIpc } from './updates'
@@ -44,6 +45,7 @@ function registerIpc(): void {
   })
   registerTerminalIpc()
   registerUpdateIpc()
+  registerGraphViewIpc()
 }
 
 function createWindow(): void {
