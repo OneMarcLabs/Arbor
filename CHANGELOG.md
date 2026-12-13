@@ -7,6 +7,7 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 ### Added
 
 - Dependencies of a workspace: a map of which repositories use the packages others publish, read from .NET project files and package.json files. It opens from the workspace toolbar or from the menu of a repository, shows what a repository depends on and what uses it, and selects a repository together with its related ones for a batch action.
+- Code graphs: a workspace can build a graph of the code of each of its repositories with graphify, a separate tool that you install. The graphs are kept in Arbor's data folder, never in a repository; a graph is marked stale when its repository moves to another commit, and only the missing and stale ones are built. A new Code graphs section in Settings shows whether graphify is installed and how to install it, and sets its command, how many repositories it works on at once, and whether it runs without the credentials of cloud services (on by default).
 
 ## 0.0.14 - 2026-12-12
 

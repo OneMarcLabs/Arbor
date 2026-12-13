@@ -39,6 +39,31 @@ public interface IManifestReader
     Task<PackageManifest> ReadAsync(string repository, CancellationToken ct);
 }
 
+/// <summary>The external tool that builds code graphs.</summary>
+public interface IGraphTool
+{
+    /// <summary>Asks the tool for its version. A null command means the one found on the PATH.</summary>
+    Task<GraphToolInfo> DetectAsync(string? command, CancellationToken ct);
+
+    /// <summary>Builds the graph of a repository into a folder outside it. The repository is only read.</summary>
+    Task BuildAsync(string? command, string repository, string outputFolder, bool localOnly, CancellationToken ct);
+}
+
+/// <summary>Where the graphs of a workspace are kept, away from the repositories.</summary>
+public interface IGraphStore
+{
+    string FolderFor(string workspaceId, string repository);
+    Task<GraphRecord?> ReadAsync(string workspaceId, string repository, CancellationToken ct);
+    Task WriteAsync(string workspaceId, GraphRecord record, CancellationToken ct);
+    Task ClearAsync(string workspaceId, CancellationToken ct);
+}
+
+public interface IHeadReader
+{
+    /// <summary>The commit checked out in a repository, or null when there is none to read.</summary>
+    Task<string?> HeadAsync(string repository, CancellationToken ct);
+}
+
 public interface IRuleFileReader
 {
     /// <summary>Reads a workspace rule set. A relative root is resolved against the file's folder.</summary>

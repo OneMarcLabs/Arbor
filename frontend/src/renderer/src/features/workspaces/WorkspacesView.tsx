@@ -11,6 +11,8 @@ import { allRepositories, useWorkspaces } from '../../stores/workspaces'
 import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '../repository/actions'
 import { DependenciesDialog } from './DependenciesDialog'
 import { useDependencies } from './dependencies'
+import { GraphsDialog } from './GraphsDialog'
+import { useGraphs } from './graphs'
 import { ImportDialog, type Imported, type ImportRequest } from './ImportDialog'
 import { notInWorkspace } from './importing'
 import { RulesDialog } from './RulesDialog'
@@ -385,6 +387,8 @@ export function WorkspacesView() {
 
   // The related repositories are shown and selected together, ready for a batch action.
   const dependencies = useDependencies((s) => s.request)
+  const graphsShown = useGraphs((s) => s.shown)
+  const graphsBuilding = useGraphs((s) => s.building)
   const selectRelated = (paths: string[], focus: string) => {
     useDependencies.getState().close()
     if (!active) return
@@ -461,6 +465,7 @@ export function WorkspacesView() {
                 <button onClick={() => setRulesFile(active.rulesFile ?? null)}><Icon name="refresh" /> Re-apply rules</button>
               )}
               <button onClick={() => useDependencies.getState().show(null)} title="How the repositories of this workspace depend on each other"><Icon name="globe" /> Dependencies</button>
+              <button onClick={() => useGraphs.getState().show()} title="The code graph of each repository, built by graphify"><Icon name="code" /> Graphs{graphsBuilding === active.id ? '…' : ''}</button>
               <button onClick={() => void importFolder()}><Icon name="folder" /> Import folder</button>
               <button onClick={() => void addGroup()}><Icon name="plus" /> Group</button>
               <button onClick={() => void refreshOverviews()}><Icon name="refresh" /> Refresh</button>
@@ -532,6 +537,7 @@ export function WorkspacesView() {
       </div>
       {rulesFile && <RulesDialog rulesFile={rulesFile} onClose={() => setRulesFile(null)} />}
       {dependencies && active && <DependenciesDialog key={dependencies.focus ?? ''} workspace={active} focus={dependencies.focus} onSelect={selectRelated} onClose={useDependencies.getState().close} />}
+      {graphsShown && active && <GraphsDialog key={active.id} workspace={active} onClose={useGraphs.getState().close} />}
       {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={afterImport} />}
     </div>
   )

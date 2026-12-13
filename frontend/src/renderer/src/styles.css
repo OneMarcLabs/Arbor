@@ -292,6 +292,10 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .settings-section-title small { color: var(--muted); }
 .settings-section-body { padding: 14px 14px 14px 38px; background: var(--bg); border-radius: 0 0 6px 6px; }
 .settings-load-error { padding: 12px; }
+.graph-tool { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 4px; max-width: 560px; }
+.graph-tool.found { border-left-color: var(--success); }
+.graph-tool + .setting { margin-top: 14px; }
+.setting code, .dialog code { font-family: monospace; background: var(--raised); padding: 0 4px; border-radius: 3px; }
 
 .overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 55%); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .overlay.clear { background: none; display: block; }
@@ -308,7 +312,12 @@ li.current { font-weight: 600; color: var(--accent-fg); }
 .dependency-links p { padding: 0 12px; margin: 4px 0; }
 .dependency-links li { display: flex; flex-direction: column; gap: 1px; padding: 4px 12px; }
 .dependency-links li .link { align-self: flex-start; font-weight: 600; text-align: left; padding-left: 0; }
-.dependency-back { margin-right: auto; }
+.dependency-back, .graph-rebuild { margin-right: auto; }
+.graph-counts { font-size: 15px; font-weight: 600; margin: 0; }
+.graph-missing { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 4px; margin: 0; }
+.graph-outcome p { margin: 0 0 6px; }
+.graph-failures { max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 5px; }
+.graph-failures li { padding: 4px 10px; }
 .dialog label { display: flex; flex-direction: column; gap: 4px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .check-list, .batch-list { overflow: auto; border: 1px solid var(--border); border-radius: 5px; min-height: 30px; flex: none; }

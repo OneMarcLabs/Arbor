@@ -1,0 +1,88 @@
+using Arbor.Domain;
+
+namespace Arbor.Application.UseCases;
+
+/// <summary>Whether the tool that builds graphs is installed, as the settings name it.</summary>
+public sealed record GetGraphTool;
+public sealed class GetGraphToolUseCase(ISettingsStore settings, IGraphTool tool) : IUseCase<GetGraphTool, GraphToolInfo>
+{
+    public async Task<GraphToolInfo> ExecuteAsync(GetGraphTool i, CancellationToken ct) => await tool.DetectAsync((await settings.GetAsync(ct)).GraphifyPath, ct);
+}
+
+/// <summary>Reads the state of the graph of every repository of a workspace.</summary>
+public sealed class WorkspaceGraphReader(IWorkspaceStore workspaces, IGraphStore graphs, IHeadReader heads)
+{
+    public async Task<IReadOnlyList<(string Repository, string? Head, GraphState State)>> ReadAsync(string workspaceId, CancellationToken ct)
+    {
+        var workspace = (await workspaces.GetAllAsync(ct)).FirstOrDefault(item => item.Id == workspaceId) ?? throw new OperationFailedException("Workspace not found.");
+        var repositories = workspace.Groups.SelectMany(group => group.Repositories).Distinct(StringComparer.Ordinal).ToList();
+        return await Task.WhenAll(repositories.Select(async repository =>
+        {
+            var head = await heads.HeadAsync(repository, ct);
+            return (repository, head, GraphRules.StateOf(await graphs.ReadAsync(workspaceId, repository, ct), head));
+        }));
+    }
+}
+
+public sealed record GetWorkspaceGraphs(string WorkspaceId);
+public sealed class GetWorkspaceGraphsUseCase(WorkspaceGraphReader reader) : IUseCase<GetWorkspaceGraphs, WorkspaceGraphs>
+{
+    public async Task<WorkspaceGraphs> ExecuteAsync(GetWorkspaceGraphs i, CancellationToken ct) =>
+        WorkspaceGraphs.From((await reader.ReadAsync(i.WorkspaceId, ct)).Select(item => new GraphStatus(item.Repository, item.State)).ToList());
+}
+
+/// <summary>
+/// Builds the graphs that are missing or stale, a few repositories at a time. With Rebuild, every
+/// graph of the workspace is thrown away first. One repository that fails does not stop the others.
+/// </summary>
+public sealed record BuildWorkspaceGraphs(string WorkspaceId, bool Rebuild = false);
+public sealed class BuildWorkspaceGraphsUseCase(WorkspaceGraphReader reader, ISettingsStore settings, IGraphTool tool, IGraphStore graphs) : IUseCase<BuildWorkspaceGraphs, GraphBuildResult>
+{
+    public async Task<GraphBuildResult> ExecuteAsync(BuildWorkspaceGraphs i, CancellationToken ct)
+    {
+        var options = await settings.GetAsync(ct);
+        var info = await tool.DetectAsync(options.GraphifyPath, ct);
+        if (!info.Found)
+        {
+            throw new OperationFailedException(info.Problem ?? "graphify was not found.");
+        }
+
+        if (i.Rebuild)
+        {
+            await graphs.ClearAsync(i.WorkspaceId, ct);
+        }
+
+        var pending = (await reader.ReadAsync(i.WorkspaceId, ct)).Where(item => item.State is GraphState.Missing or GraphState.Stale).ToList();
+        var failed = new List<GraphFailure>();
+        var built = 0;
+        using var gate = new SemaphoreSlim(options.ResolveGraphifyParallel());
+        await Task.WhenAll(pending.Select(async item =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                await tool.BuildAsync(options.GraphifyPath, item.Repository, graphs.FolderFor(i.WorkspaceId, item.Repository), options.GraphifyLocalOnly, ct);
+                await graphs.WriteAsync(i.WorkspaceId, new GraphRecord(item.Repository, item.Head!, DateTimeOffset.UtcNow, info.Version ?? "unknown"), ct);
+                Interlocked.Increment(ref built);
+            }
+            catch (OperationFailedException error)
+            {
+                lock (failed)
+                {
+                    failed.Add(new GraphFailure(item.Repository, error.Message));
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+        return new GraphBuildResult(built, failed.OrderBy(failure => failure.Repository, StringComparer.Ordinal).ToList());
+    }
+}
+
+public sealed record ClearWorkspaceGraphs(string WorkspaceId);
+public sealed class ClearWorkspaceGraphsUseCase(IGraphStore graphs) : CommandUseCase<ClearWorkspaceGraphs>
+{
+    protected override Task RunAsync(ClearWorkspaceGraphs i, CancellationToken ct) => graphs.ClearAsync(i.WorkspaceId, ct);
+}

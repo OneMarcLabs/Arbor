@@ -14,10 +14,22 @@ interface Settings {
   updateChannel: string | null
   terminalShell: string | null
   terminalFont: string | null
+  graphifyPath: string | null
+  graphifyParallel: number
+  graphifyLocalOnly: boolean
+  maxGraphifyParallel: number
+}
+
+/** What the tool that builds code graphs answered when asked for its version. */
+interface GraphTool {
+  found: boolean
+  command: string
+  version: string | null
+  problem: string | null
 }
 
 /** What a section sends: only its own fields; the rest keeps the values last saved. */
-type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont'>
+type Stored = Pick<Settings, 'batchConcurrency' | 'updateFeedUrl' | 'offerMergeRequest' | 'updateChannel' | 'terminalShell' | 'terminalFont' | 'graphifyPath' | 'graphifyParallel' | 'graphifyLocalOnly'>
 
 type UpdateInfo = Awaited<ReturnType<typeof api.updateInfo>>
 
@@ -80,6 +92,10 @@ export function SettingsView() {
   const [shell, setShell] = useState<string | null>(null)
   const [customShell, setCustomShell] = useState(false)
   const [font, setFont] = useState('')
+  const [graphPath, setGraphPath] = useState('')
+  const [graphParallel, setGraphParallel] = useState('')
+  const [graphLocal, setGraphLocal] = useState(true)
+  const [graphTool, setGraphTool] = useState<GraphTool | null>(null)
   const [shells, setShells] = useState<{ name: string; isDefault: boolean }[]>([])
   const [updates, setUpdates] = useState<UpdateInfo | null>(null)
   const [collapsed, setCollapsed] = useState<SectionId[]>(loadCollapsed)
@@ -95,6 +111,9 @@ export function SettingsView() {
         setOffer(loaded.offerMergeRequest)
         setChannel(loaded.updateChannel)
         setFont(loaded.terminalFont ?? '')
+        setGraphPath(loaded.graphifyPath ?? '')
+        setGraphParallel(String(loaded.graphifyParallel))
+        setGraphLocal(loaded.graphifyLocalOnly)
         // A saved shell that is not one of the shells found here is a command line.
         void api.terminal.profiles().then((found) => {
           setShells(found)
@@ -105,6 +124,7 @@ export function SettingsView() {
       (error) => setLoadError(errorMessage(error))
     )
     void api.updateInfo().then(setUpdates)
+    rpc<GraphTool>('GetGraphTool').then(setGraphTool, () => setGraphTool(null))
   }, [])
 
   if (!settings) return loadError ? <div className="accounts settings"><p className="danger-text settings-load-error" role="alert">{loadError}</p></div> : null
@@ -127,8 +147,8 @@ export function SettingsView() {
 
   // Saves the fields of one section on top of what is stored, so an unfinished edit elsewhere is not saved with it.
   const save = async (section: SectionId, changes: Partial<Stored>, after?: () => void | Promise<void>) => {
-    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont } = settings
-    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, ...changes }
+    const { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly } = settings
+    const next: Stored = { batchConcurrency, updateFeedUrl, offerMergeRequest, updateChannel, terminalShell, terminalFont, graphifyPath, graphifyParallel, graphifyLocalOnly, ...changes }
     try {
       setFailure(null)
       await rpc('UpdateSettings', next)
@@ -157,6 +177,14 @@ export function SettingsView() {
     // Open terminals take the font now; the shell is for the terminals opened from here on.
     return save('terminal', { terminalShell, terminalFont }, () => applyTerminalFont(terminalFont))
   }
+
+  const parallel = Number(graphParallel)
+  const parallelValid = graphParallel !== '' && Number.isInteger(parallel) && parallel >= 1 && parallel <= settings.maxGraphifyParallel
+  // Saving asks the tool again, so the section says at once whether the new command answers.
+  const saveGraphs = () =>
+    save('graphs', { graphifyPath: graphPath.trim() || null, graphifyParallel: parallel, graphifyLocalOnly: graphLocal }, async () => {
+      setGraphTool(await rpc<GraphTool>('GetGraphTool'))
+    })
 
   const section = (id: SectionId) => ({
     id,
@@ -275,6 +303,70 @@ export function SettingsView() {
                 edited()
               }}
             />
+          </label>
+        </Section>
+
+        <Section
+          {...section('graphs')}
+          title="Code graphs"
+          summary="Graphs of the code of each repository, built by graphify, a separate tool that you install."
+          problem={parallelValid ? null : `Enter a whole number from 1 to ${settings.maxGraphifyParallel}.`}
+          onSave={() => void saveGraphs()}
+        >
+          <div className={`setting graph-tool ${graphTool?.found ? 'found' : ''}`} role="status">
+            <strong>{graphTool === null ? 'Looking for graphify…' : graphTool.found ? `graphify ${graphTool.version} is installed` : 'graphify was not found'}</strong>
+            {graphTool && !graphTool.found && (
+              <small>
+                {graphTool.problem} Arbor does not include graphify. It is a Python tool under the Apache-2.0 licence: install it with <code>pipx install graphifyy</code> (or <code>pip install graphifyy</code>), then save this section to look again. If it is installed somewhere that is not on the PATH, give its full path below.
+                {' '}
+                <button className="link" onClick={() => void api.openExternal('https://github.com/Graphify-Labs/graphify')}>About graphify</button>
+              </small>
+            )}
+            {graphTool?.found && <small>Running <code>{graphTool.command}</code>. Graphs are kept in Arbor's own data folder; nothing is written into a repository.</small>}
+          </div>
+          <label className="setting">
+            <strong>graphify command</strong>
+            <small>Leave empty to use the graphify found on the PATH, or give the full path of the program.</small>
+            <input
+              className="setting-wide"
+              aria-label="graphify command"
+              placeholder={api.platform === 'win32' ? 'C:\\Users\\you\\.local\\bin\\graphify.exe' : '/home/you/.local/bin/graphify'}
+              value={graphPath}
+              spellCheck={false}
+              onChange={(event) => {
+                setGraphPath(event.target.value)
+                edited()
+              }}
+            />
+          </label>
+          <label className="setting">
+            <strong>Graphs built in parallel</strong>
+            <small>How many repositories graphify works on at the same time. Default 4, maximum {settings.maxGraphifyParallel}.</small>
+            <input
+              type="number"
+              aria-label="Graphs built in parallel"
+              min={1}
+              max={settings.maxGraphifyParallel}
+              value={graphParallel}
+              onChange={(event) => {
+                setGraphParallel(event.target.value)
+                edited()
+              }}
+            />
+          </label>
+          <label className="setting setting-check">
+            <input
+              type="checkbox"
+              checked={graphLocal}
+              onChange={(event) => {
+                setGraphLocal(event.target.checked)
+                edited()
+              }}
+            />
+            <span>
+              <strong>Keep graphify on this computer</strong>
+              <small>Runs graphify without the credentials of cloud AI services (API keys and cloud profiles in the environment), so it has no account to send code to. Building a graph of code needs none of them.</small>
+            </span>
           </label>
         </Section>
 
