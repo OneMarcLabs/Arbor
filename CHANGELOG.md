@@ -4,6 +4,8 @@ All notable changes to Arbor are documented in this file. The format follows [Ke
 
 ## Unreleased
 
+## 0.0.15 - 2026-12-13
+
 ### Added
 
 - Dependencies of a workspace: a map of which repositories use the packages others publish, read from .NET project files and package.json files. It opens from the workspace toolbar or from the menu of a repository, shows what a repository depends on and what uses it, and selects a repository together with its related ones for a batch action.
