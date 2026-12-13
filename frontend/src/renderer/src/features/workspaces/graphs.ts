@@ -37,6 +37,13 @@ export function graphSummary(graphs: WorkspaceGraphs): string {
   return `${parts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(', ')} of ${graphs.repositories}`
 }
 
+/** "3 code graphs built, 1 failed.", and what it means when there was nothing to build. */
+export function buildSummary(outcome: GraphBuildResult): string {
+  if (outcome.built === 0 && outcome.failed.length === 0) return 'The code graphs were already up to date.'
+  const built = `${outcome.built} code ${outcome.built === 1 ? 'graph' : 'graphs'} built`
+  return outcome.failed.length > 0 ? `${built}, ${outcome.failed.length} failed.` : `${built}.`
+}
+
 const cancelKey = (workspaceId: string) => `graphs:${workspaceId}`
 
 interface GraphsStore {
@@ -74,10 +81,18 @@ export const useGraphs = create<GraphsStore>((set, get) => ({
     try {
       const outcome = await rpc<GraphBuildResult>('BuildWorkspaceGraphs', { workspaceId, rebuild, repositories: repositories ?? null }, cancelKey(workspaceId))
       set({ result: { workspaceId, outcome } })
+      // A build started from a menu has no dialog to say how it went.
+      if (!get().shown) {
+        const { notify, showError } = useUi.getState()
+        if (outcome.failed.length > 0) showError(`${buildSummary(outcome)} ${repositoryName(outcome.failed[0].repository)}: ${outcome.failed[0].message}`)
+        else notify(buildSummary(outcome))
+      }
     } catch (error) {
       // Stopping is the user's doing, not a failure to report.
       const message = errorMessage(error)
-      if (!/cancel/i.test(message)) set({ failure: message })
+      if (/cancel/i.test(message)) return
+      set({ failure: message })
+      if (!get().shown) useUi.getState().showError(`The code graph was not built. ${message}`)
     } finally {
       set({ building: null })
       void get().loadStates(workspaceId)
