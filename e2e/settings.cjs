@@ -80,7 +80,7 @@ const launch = async () => {
   await step('a section saves only its own fields, and closes and opens', async () => {
     // An unfinished edit in Updates is not written when Workspaces is saved.
     await feed.fill('https://unsaved.example.com/')
-    await page.locator('.setting input[type=number]').fill('9')
+    await page.locator('.setting', { hasText: 'Repositories processed in parallel' }).locator('input[type=number]').fill('9')
     await sectionOf(page, 'Workspaces').getByRole('button', { name: 'Save' }).click()
     await sectionOf(page, 'Workspaces').locator('text=Saved').waitFor()
     if (stored().batchConcurrency !== 9 || stored().updateFeedUrl !== 'https://mirror.example.com/arbor/') throw new Error(JSON.stringify(stored()))
@@ -89,7 +89,7 @@ const launch = async () => {
     if ((await head.getAttribute('aria-expanded')) !== 'true') throw new Error('sections do not start open')
     await head.click()
     await sectionOf(page, 'Commits').locator('.settings-section-body').waitFor({ state: 'detached' })
-    if ((await page.locator('.settings-section-body').count()) !== 3) throw new Error('other sections closed too')
+    if ((await page.locator('.settings-section-body').count()) !== 4) throw new Error('other sections closed too')
     await page.screenshot({ path: `${shots}/settings-sections.png` })
   })
   await step('the feed and the channel survive a restart', async () => {

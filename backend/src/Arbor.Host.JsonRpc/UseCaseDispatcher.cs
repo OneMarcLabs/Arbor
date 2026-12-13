@@ -39,6 +39,7 @@ public sealed class UseCaseDispatcher
         var registrations = new List<UseCaseRegistration>();
         services.AddSingleton<UseCases.RepoFactsReader>();
         services.AddSingleton<UseCases.WorkspaceRulePlanner>();
+        services.AddSingleton<UseCases.WorkspaceGraphReader>();
         foreach (var type in assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false }))
         {
             if (typeof(IBatchOperation).IsAssignableFrom(type))

@@ -61,12 +61,13 @@ suite() {
     merge-request) node "$here/merge-request.cjs" "$work/mr" "$work/data" "$shots" ;;
     folder) bash "$here/make-ws.sh" "$work/ws" >/dev/null && node "$here/folder.cjs" "$work/ws/repos" "$work/data" "$shots" ;;
     dependencies) bash "$here/make-deps.sh" "$work/deps" >/dev/null && node "$here/dependencies.cjs" "$work/deps/repos" "$shots" ;;
+    graphs) bash "$here/make-deps.sh" "$work/deps" >/dev/null && node "$here/graphs.cjs" "$work/deps/repos" "$work/data" "$work/bin" "$shots" ;;
     submodules) bash "$here/make-submodules.sh" "$work/sub" >/dev/null && node "$here/submodules.cjs" "$work/sub/repos" "$shots" ;;
     *) echo "FAIL unknown suite $name"; return 1 ;;
   esac
 }
 
-all=(repository toasts workspaces keyboard rules menu folder submodules dependencies merge-request about changelog settings)
+all=(repository toasts workspaces keyboard rules menu folder submodules dependencies graphs merge-request about changelog settings)
 if [ $# -gt 0 ]; then selected=("$@"); else selected=("${all[@]}"); fi
 
 failed=0
