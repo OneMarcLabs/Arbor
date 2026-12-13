@@ -381,7 +381,7 @@ const server = http.createServer((request, response) => {
 
   await step('batch concurrency setting defaults to 6 and stops at 12', async () => {
     await page.locator('.tab', { hasText: 'Settings' }).click()
-    const input = page.locator('.setting input[type=number]')
+    const input = page.locator('.setting', { hasText: 'Repositories processed in parallel' }).locator('input[type=number]')
     await input.waitFor()
     if ((await input.inputValue()) !== '6') throw new Error(`default ${await input.inputValue()}`)
     await input.fill('13')
@@ -400,8 +400,8 @@ const server = http.createServer((request, response) => {
     await reopened.waitForFunction(() => document.querySelectorAll('.repo-row').length === 5)
     if ((await reopened.locator('.tabs .tab', { hasText: 'alpha' }).count()) !== 1) throw new Error('tab not restored')
     await reopened.locator('.tab', { hasText: 'Settings' }).click()
-    await reopened.locator('.setting input[type=number]').waitFor({ timeout: 10000 })
-    const persisted = await reopened.locator('.setting input[type=number]').inputValue()
+    await reopened.locator('.setting', { hasText: 'Repositories processed in parallel' }).locator('input[type=number]').waitFor({ timeout: 10000 })
+    const persisted = await reopened.locator('.setting', { hasText: 'Repositories processed in parallel' }).locator('input[type=number]').inputValue()
     if (persisted !== '12') throw new Error(`persisted ${persisted}`)
     await second.close()
   })

@@ -1,5 +1,5 @@
 // Platform decisions of the main process, kept free of Electron imports so they can be unit tested.
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 
 export interface BackendCommand {
   file: string
@@ -47,4 +47,24 @@ export function feedUrlForChannel(builtInUrl: string | null, channel: string): s
   const github = builtInUrl && /^(https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/)(?:latest\/download|download\/[^/]+)\/$/.exec(builtInUrl)
   if (!github) return builtInUrl
   return channel === 'latest' ? `${github[1]}latest/download/` : `${github[1]}download/${channel}-channel/`
+}
+
+/**
+ * A page of a code graph may only be a graph.html inside the graphs folder of the app's data.
+ * Returns why a path is refused, or null when it may be opened.
+ */
+export function graphPageProblem(file: string, dataFolder: string, platform: NodeJS.Platform): string | null {
+  const paths = platform === 'win32' ? win32 : posix
+  if (typeof file !== 'string' || !paths.isAbsolute(file)) return 'Not the page of a code graph.'
+  const inside = paths.relative(paths.join(dataFolder, 'graphs'), paths.normalize(file))
+  const outside = inside === '' || inside.startsWith('..') || paths.isAbsolute(inside)
+  return outside || paths.basename(file) !== 'graph.html' ? 'Not the page of a code graph.' : null
+}
+
+/**
+ * What a graph page may load: files of the computer, which the checks above limit to the page
+ * itself, what it carries inline, and the one drawing library it asks for.
+ */
+export function isGraphPageRequest(url: string): boolean {
+  return url.startsWith('file://') || url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('devtools://') || /^https:\/\/unpkg\.com\/vis-network@[\w.-]+\/[\w./-]+$/.test(url)
 }

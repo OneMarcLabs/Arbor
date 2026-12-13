@@ -9,6 +9,12 @@ import { useRepository } from '../../stores/repository'
 import { useUi, type MenuItem } from '../../stores/ui'
 import { allRepositories, useWorkspaces } from '../../stores/workspaces'
 import { fileManagerLabel, openInEditor, openOnWeb, showInFileManager } from '../repository/actions'
+import { DependenciesDialog } from './DependenciesDialog'
+import { useDependencies } from './dependencies'
+import { GraphsDialog } from './GraphsDialog'
+import { ImpactDialog } from './ImpactDialog'
+import { useImpact } from './impact'
+import { useGraphs } from './graphs'
 import { ImportDialog, type Imported, type ImportRequest } from './ImportDialog'
 import { notInWorkspace } from './importing'
 import { RulesDialog } from './RulesDialog'
@@ -66,8 +72,16 @@ function repoMenu(workspace: Workspace, path: string, selected: string[], batchR
       { label: 'Open in VS Code', run: () => openInEditor(path) },
       { label: fileManagerLabel, run: () => showInFileManager(path) },
       { label: 'Open in GitLab', run: () => openOnWeb(path) },
-      { label: 'Copy path', run: () => void api.copy(path) }
+      { label: 'Copy path', run: () => void api.copy(path) },
+      { label: 'Related repositories...', run: () => useDependencies.getState().show(path) }
     )
+    // A graph that exists can be looked at; one that is missing or stale can be built.
+    const graph = useGraphs.getState().states[path]
+    if (graph === 'current' || graph === 'stale') {
+      items.push({ label: 'View code graph', run: () => void useGraphs.getState().view(workspace.id, path) }, { label: 'What a change affects...', run: () => useImpact.getState().show(path) })
+    }
+    // Before the states are read the build is offered too: it leaves a current graph alone.
+    if (graph !== 'current' && graph !== 'unavailable') items.push({ label: graph === 'stale' ? 'Rebuild code graph' : 'Build code graph', run: () => void useGraphs.getState().build(workspace.id, false, [path]) })
   }
   BATCH_BUTTONS.forEach((button, index) =>
     items.push({ label: `${button.label}${noun}${button.action.endsWith('branch') ? '...' : ''}`, separated: index === 0 && single, disabled: batchRunning, run: () => void startBatch(button.action, targets) })
@@ -115,6 +129,7 @@ function RepoRow({ workspace, path, id, focused, onPick }: { workspace: Workspac
   const overview: RepoOverview | undefined = useWorkspaces((s) => s.overviews[path])
   const selected = useWorkspaces((s) => s.selected.includes(path))
   const open = useRepository((s) => s.open)
+  const graph = useGraphs((s) => s.states[path])
   const name = path.split('/').pop()
 
   return (
@@ -149,7 +164,13 @@ function RepoRow({ workspace, path, id, focused, onPick }: { workspace: Workspac
         aria-label={`Select ${name}`}
       />
       <span className="repo-title" title={path}>
-        <span className="repo-name">{name}</span>
+        <span className="repo-name">
+          {name}
+          {/* A dot with no text of its own: a code graph exists, and whether it is behind the commit checked out. */}
+          {(graph === 'current' || graph === 'stale') && (
+            <span className={`graph-mark ${graph}`} role="img" aria-label={graph === 'stale' ? 'Code graph is stale' : 'Code graph is current'} title={graph === 'stale' ? 'The code graph is older than the commit checked out' : 'Has a code graph'} />
+          )}
+        </span>
         {/* The folder the repository is in; the tooltip has the full path when it is cut. */}
         <span className="repo-path">{parentOf(path)}</span>
       </span>
@@ -202,6 +223,11 @@ function GroupHeader({ workspace, item, id, focused, onPick }: { workspace: Work
         const values = await ask({ title: 'Rename group', fields: [{ name: 'name', label: 'Name', initial: group.name }], confirmLabel: 'Rename' })
         if (values) await mutate('RenameGroup', { workspaceId: workspace.id, groupId: group.id, name: values.name })
       }
+    },
+    {
+      label: 'Build code graphs',
+      disabled: group.repositories.length === 0,
+      run: () => void useGraphs.getState().build(workspace.id, false, group.repositories)
     },
     {
       label: 'Remove group',
@@ -378,6 +404,36 @@ export function WorkspacesView() {
     if (collapsed.includes(imported.groupId)) toggleCollapsed(imported.groupId)
     setSelected(imported.paths)
     setReveal(imported.paths)
+    // When the settings ask for it, the newcomers get their code graphs at once, in the background.
+    const workspaceId = activeId
+    if (workspaceId) {
+      void rpc<{ graphifyOnImport: boolean }>('GetSettings').then(
+        (settings) => settings.graphifyOnImport && void useGraphs.getState().build(workspaceId, false, imported.paths),
+        () => undefined
+      )
+    }
+  }
+
+  // The related repositories are shown and selected together, ready for a batch action.
+  const dependencies = useDependencies((s) => s.request)
+  const impactFor = useImpact((s) => s.repository)
+  const graphsShown = useGraphs((s) => s.shown)
+  const graphsBuilding = useGraphs((s) => s.building)
+  // The markers of the list: read when a workspace is shown, and again after each build.
+  useEffect(() => {
+    if (activeId) void useGraphs.getState().loadStates(activeId)
+  }, [activeId])
+  const selectRelated = (paths: string[], focus: string) => {
+    useDependencies.getState().close()
+    useImpact.getState().close()
+    if (!active) return
+    const wanted = new Set(paths)
+    const present = active.groups.flatMap((group) => group.repositories).filter((path) => wanted.has(path))
+    if (search) setSearch('')
+    if (filter !== 'all') setFilter('all')
+    for (const group of active.groups) if (collapsed.includes(group.id) && group.repositories.some((path) => wanted.has(path))) toggleCollapsed(group.id)
+    setSelected(present)
+    setReveal([focus])
   }
 
   useEffect(() => {
@@ -443,6 +499,8 @@ export function WorkspacesView() {
               {active.rulesFile && (
                 <button onClick={() => setRulesFile(active.rulesFile ?? null)}><Icon name="refresh" /> Re-apply rules</button>
               )}
+              <button onClick={() => useDependencies.getState().show(null)} title="How the repositories of this workspace depend on each other"><Icon name="globe" /> Dependencies</button>
+              <button onClick={() => useGraphs.getState().show()} title="The code graph of each repository, built by graphify"><Icon name="code" /> Graphs{graphsBuilding === active.id ? '…' : ''}</button>
               <button onClick={() => void importFolder()}><Icon name="folder" /> Import folder</button>
               <button onClick={() => void addGroup()}><Icon name="plus" /> Group</button>
               <button onClick={() => void refreshOverviews()}><Icon name="refresh" /> Refresh</button>
@@ -513,6 +571,9 @@ export function WorkspacesView() {
         )}
       </div>
       {rulesFile && <RulesDialog rulesFile={rulesFile} onClose={() => setRulesFile(null)} />}
+      {dependencies && active && <DependenciesDialog key={dependencies.focus ?? ''} workspace={active} focus={dependencies.focus} onSelect={selectRelated} onClose={useDependencies.getState().close} />}
+      {impactFor && active && <ImpactDialog key={impactFor} workspace={active} repository={impactFor} onSelect={selectRelated} onClose={useImpact.getState().close} />}
+      {graphsShown && active && <GraphsDialog key={active.id} workspace={active} onClose={useGraphs.getState().close} />}
       {importRequest && active && <ImportDialog workspace={active} request={importRequest} onClose={afterImport} />}
     </div>
   )

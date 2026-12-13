@@ -18,6 +18,7 @@ const api = {
   updateInfo: (): Promise<{ active: boolean; channel: string; builtInUrl: string | null }> => ipcRenderer.invoke('updates:info'),
   applyUpdateFeed: (customFeedUrl: string | null, channel: string | null): Promise<void> => ipcRenderer.invoke('updates:apply', customFeedUrl, channel),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('external:open', url),
+  openGraph: (file: string, title: string): Promise<void> => ipcRenderer.invoke('graphs:open', file, title),
   onBatchProgress: (listener: (progress: unknown) => void) => subscribe('batch:progress', listener),
   onBackendExit: (listener: (detail: string) => void) => subscribe('backend:exit', listener),
   terminal: {

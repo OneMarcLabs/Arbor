@@ -7,9 +7,17 @@ namespace Arbor.Domain;
 /// follows; null follows the channel of the installed build. TerminalShell is the shell a new
 /// terminal starts: the name of one the app found on this computer, or a command line; null uses
 /// the default of the system. TerminalFont replaces the fonts the terminal looks for; null keeps them.
+/// GraphifyPath is the command that builds code graphs; null looks for graphify on the PATH.
+/// GraphifyParallel is how many repositories it works on at once. GraphifyLocalOnly keeps the
+/// credentials of cloud services out of its environment, so it has no way to send code anywhere.
+/// GraphifyOnImport builds the graphs of repositories as they are imported into a workspace.
 /// </summary>
-public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null, string? TerminalShell = null, string? TerminalFont = null)
+public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatchConcurrency, string? UpdateFeedUrl = null, bool OfferMergeRequest = true, string? UpdateChannel = null, string? TerminalShell = null, string? TerminalFont = null, string? GraphifyPath = null, int GraphifyParallel = AppSettings.DefaultGraphifyParallel, bool GraphifyLocalOnly = true, bool GraphifyOnImport = false)
 {
+    public const int DefaultGraphifyParallel = 4;
+    public const int MinGraphifyParallel = 1;
+    public const int MaxGraphifyParallel = 8;
+
     public const int MaxTerminalShellLength = 500;
     public const int MaxTerminalFontLength = 200;
 
@@ -20,15 +28,40 @@ public sealed record AppSettings(int BatchConcurrency = AppSettings.DefaultBatch
     public const int MinBatchConcurrency = 1;
     public const int MaxBatchConcurrency = 12;
 
-    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null, string? terminalShell = null, string? terminalFont = null)
+    public static AppSettings Create(int batchConcurrency, string? updateFeedUrl = null, bool offerMergeRequest = true, string? updateChannel = null, string? terminalShell = null, string? terminalFont = null, string? graphifyPath = null, int graphifyParallel = DefaultGraphifyParallel, bool graphifyLocalOnly = true, bool graphifyOnImport = false)
     {
+        if (graphifyParallel is < MinGraphifyParallel or > MaxGraphifyParallel)
+        {
+            throw new DomainException($"Graphs built in parallel must be between {MinGraphifyParallel} and {MaxGraphifyParallel}.");
+        }
+
         if (batchConcurrency is < MinBatchConcurrency or > MaxBatchConcurrency)
         {
             throw new DomainException($"Batch concurrency must be between {MinBatchConcurrency} and {MaxBatchConcurrency}.");
         }
 
-        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel), NormalizeTerminalShell(terminalShell), NormalizeTerminalFont(terminalFont));
+        return new AppSettings(batchConcurrency, NormalizeFeedUrl(updateFeedUrl), offerMergeRequest, NormalizeChannel(updateChannel), NormalizeTerminalShell(terminalShell), NormalizeTerminalFont(terminalFont), NormalizeGraphifyPath(graphifyPath), graphifyParallel, graphifyLocalOnly, graphifyOnImport);
     }
+
+    /// <summary>A blank value looks for graphify on the PATH; anything else is the path of one program.</summary>
+    public static string? NormalizeGraphifyPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var trimmed = path.Trim().Trim('"');
+        if (trimmed.Length > MaxTerminalShellLength || trimmed.Any(char.IsControl))
+        {
+            throw new DomainException($"The graphify command must be a single line of at most {MaxTerminalShellLength} characters.");
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>Keeps the limit in force even if the settings file was edited by hand.</summary>
+    public int ResolveGraphifyParallel() => Math.Clamp(GraphifyParallel, MinGraphifyParallel, MaxGraphifyParallel);
 
     /// <summary>A blank value means the default shell; anything else is one line of reasonable length.</summary>
     public static string? NormalizeTerminalShell(string? shell)
